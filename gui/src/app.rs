@@ -1,3 +1,4 @@
+```rust
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -27,7 +28,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(Mutex::new(EditorState::new()?));
     let project_session = Arc::new(Mutex::new(ProjectSession::new()));
 
-    // Сохранённый набор быстрых показателей (если есть).
+    // Saved quick stat set (if any).
     {
         let session = project_session
             .lock()
@@ -280,7 +281,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let settings = state.simulation_settings();
             let mut result = backend_for_auto_recalculate
                 .send(BackendCommand::SetAutoRecalculate { enabled, settings });
-            // При включении сразу пересчитываем текущую раскладку.
+            // When enabled, immediately recalculate the current layout.
             if enabled && result.is_ok() {
                 result = backend_for_auto_recalculate
                     .send(BackendCommand::RunCycleSimulation { settings });
@@ -793,7 +794,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // ---------------- Быстрые показатели над картой ----------------
+    // ---------------- Quick stats above the map ----------------
     let weak_window = window.as_weak();
     let state_for_quick_toggle = Arc::clone(&state);
     let session_for_quick_toggle = Arc::clone(&project_session);
@@ -828,7 +829,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // ---------------- Optimizer ----------------
     let optimizer_slot: Rc<RefCell<Option<OptimizerHandle>>> = Rc::new(RefCell::new(None));
     let optimizer_log: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
-    // Топ вариантов (до 3) живёт только в памяти: файлы не пишутся, после Apply список очищается.
+    // Top variants (up to 3) live only in memory: no files are written, and the list is cleared after Apply.
     let optimizer_candidates: Rc<RefCell<Vec<OptimizationResult>>> =
         Rc::new(RefCell::new(Vec::new()));
 
@@ -882,7 +883,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut guard = state
                     .lock()
                     .expect("editor state lock should not be poisoned");
-                // Открытый просмотр варианта закрываем: оптимизатор работает с текущей картой.
+                // Close an open variant preview: the optimizer works with the current map.
                 if guard.candidate_open() {
                     guard.set_candidate(None);
                     refresh_geometry_view(&window, &guard, "Optimizer started");
@@ -924,7 +925,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Просмотр варианта: карта и таймлайн показывают его, текущая расстановка не трогается.
+    // Variant preview: the map and timeline show the variant; the current layout is untouched.
     {
         let weak_window = window.as_weak();
         let state = Arc::clone(&state);
@@ -995,14 +996,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             apply_optimizer_candidate(&window, &state, &backend, candidate.project);
-            // Применённый вариант больше не нужен: список очищается, файлов нет.
+            // The applied variant is no longer needed: the list is cleared, no files.
             candidates.borrow_mut().clear();
             window.set_optimizer_selected_candidate(-1);
             refresh_optimizer_candidates(&window, &[]);
         });
     }
 
-    // Опрос событий оптимизатора из UI-потока.
+    // Poll optimizer events from the UI thread.
     let optimizer_timer = slint::Timer::default();
     {
         let weak_window = window.as_weak();
@@ -1043,7 +1044,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 );
                             }
                             Ok(OptimizerEvent::Solutions(list)) => {
-                                // Варианты берём прямо из памяти, без файлов.
+                                // Take variants directly from memory, without files.
                                 refresh_optimizer_candidates(&window, &list);
                                 *candidates.borrow_mut() = list;
                             }
@@ -1372,7 +1373,7 @@ fn refresh_timeline_view(window: &MainWindow, state: &EditorState) {
 }
 
 fn refresh_preview(window: &MainWindow, state: &EditorState) {
-    // При перетаскивании рисуем саму постройку и её границы, иначе обычный предпросмотр.
+    // When dragging, draw the building itself and its boundaries; otherwise use the normal preview.
     let drag = state.drag_preview();
     let preview_cells = match &drag {
         Some(preview) => visuals::build_drag_cells(preview),
@@ -1477,7 +1478,7 @@ fn refresh_simulation_view(window: &MainWindow, state: &EditorState) {
 
     refresh_tooltip_view(window, state);
     refresh_population_economy_view(window, state);
-    // Показатели обновляются после каждого пересчёта симуляции.
+    // Stats are refreshed after each simulation recalculation.
     refresh_quick_stats(window, state);
 }
 
@@ -1489,7 +1490,7 @@ fn persist_quick_stats(state: &EditorState, session: &Arc<Mutex<ProjectSession>>
 }
 
 fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
-    // Пока результаты устарели, показываем прочерки.
+    // While results are stale, show dashes.
     let report = (!state.simulation_results_stale()).then(|| build_population_economy_report(state));
 
     let stats = state
@@ -1524,7 +1525,7 @@ fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
     window.set_quick_stat_options(ModelRc::new(VecModel::from(options)));
 }
 
-/// Значение показателя и признак «хорошо» (зелёный/красный).
+/// Stat value and a "good" flag (green/red).
 fn quick_stat_value(
     state: &EditorState,
     report: &simulator::PopulationEconomyReport,
@@ -2645,3 +2646,4 @@ mod tests {
         assert!(summary.contains("Total: +264.80"));
     }
 }
+```
