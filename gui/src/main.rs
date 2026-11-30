@@ -5,6 +5,10 @@
 
 slint::include_modules!();
 
+// Declared first: it exports the `trf!` macro used by the other modules.
+#[macro_use]
+mod i18n;
+
 mod app;
 mod backend;
 mod editor_state;

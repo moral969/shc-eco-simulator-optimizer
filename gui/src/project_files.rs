@@ -72,6 +72,21 @@ impl ProjectSession {
             .map_err(|error| format!("could not save quick stats: {error}"))
     }
 
+    /// The UI language is a user preference (like quick stats), not part of a project.
+    pub fn load_language(&self) -> Option<String> {
+        fs::read_to_string(self.app_data_dir.join("language.txt"))
+            .ok()
+            .map(|code| code.trim().to_string())
+            .filter(|code| !code.is_empty())
+    }
+
+    pub fn save_language(&self, code: &str) -> Result<(), String> {
+        fs::create_dir_all(&self.app_data_dir)
+            .map_err(|error| format!("could not create app-data folder: {error}"))?;
+        fs::write(self.app_data_dir.join("language.txt"), code)
+            .map_err(|error| format!("could not save language: {error}"))
+    }
+
     pub fn save_as(&mut self, project: &ProjectFile) -> Result<Option<PathBuf>, String> {
         let default_dir = self.default_dialog_dir();
         fs::create_dir_all(&default_dir)

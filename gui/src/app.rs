@@ -14,7 +14,8 @@ use simulator::{
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{
-    MainWindow, QuickStat, QuickStatOption, OptimizerCandidate, SimulationCycleItem, SimulationInfoLine,
+    I18n, MainWindow, QuickStat, QuickStatOption, OptimizerCandidate, SimulationCycleItem, SimulationInfoLine,
+    i18n,
     backend::{BackendCommand, BackendHandle, BackendUpdate},
     editor_state::{EditorState, PlacementOutcome},
     project_files::ProjectSession,
@@ -26,6 +27,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(EditorState::new()?));
     let project_session = Arc::new(Mutex::new(ProjectSession::new()));
+
+    // Saved UI language (if any); Russian is the default.
+    {
+        let session = project_session
+            .lock()
+            .expect("project session lock should not be poisoned");
+        if let Some(lang) = session
+            .load_language()
+            .as_deref()
+            .and_then(i18n::Lang::from_code)
+        {
+            i18n::set_lang(lang);
+        }
+    }
+    // Every `I18n.t("...")` in main.slint ends up here.
+    window
+        .global::<I18n>()
+        .on_translate(|key, _revision| i18n::tr_owned(key.as_str()).into());
 
     // Сохранённый набор быстрых показателей (если есть).
     {
@@ -911,7 +930,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             log.borrow_mut().clear();
             window.set_optimizer_log("".into());
             window.set_optimizer_running(true);
-            window.set_optimizer_status("Запуск...".into());
+            window.set_optimizer_status(i18n::tr("Starting...").into());
         });
     }
 
@@ -1002,7 +1021,36 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Опрос событий оптимизатора из UI-потока.
+    // ---------------- Language ----------------
+    {
+        let weak_window = window.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&project_session);
+        let candidates = Rc::clone(&optimizer_candidates);
+        window.on_set_language(move |code| {
+            let Some(window) = weak_window.upgrade() else { return };
+            let Some(lang) = i18n::Lang::from_code(code.as_str()) else { return };
+            i18n::set_lang(lang);
+            // Bump the revision so every `I18n.t(...)` binding is re-evaluated.
+            let strings = window.global::<I18n>();
+            strings.set_rev(strings.get_rev() + 1);
+
+            let session = session
+                .lock()
+                .expect("project session lock should not be poisoned");
+            let _ = session.save_language(lang.code());
+            refresh_project_file_view(&window, &session);
+
+            // Rebuild the texts that are generated on the Rust side.
+            let state = state
+                .lock()
+                .expect("editor state lock should not be poisoned");
+            refresh_view(&window, &state, "Language changed");
+            refresh_optimizer_candidates(&window, &candidates.borrow());
+        });
+    }
+
+    // Poll optimizer events from the UI thread.
     let optimizer_timer = slint::Timer::default();
     {
         let weak_window = window.as_weak();
@@ -1020,7 +1068,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     loop {
                         match handle.events.try_recv() {
                             Ok(OptimizerEvent::Log(line)) => {
-                                log.borrow_mut().insert(0, line);
+                                // The core logs in Russian; translated when another language is active.
+                                log.borrow_mut().insert(0, i18n::translate_text(&line));
                                 log_changed = true;
                             }
                             Ok(OptimizerEvent::Progress {
@@ -1031,13 +1080,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 best,
                             }) => {
                                 window.set_optimizer_status(
-                                    format!(
-                                        "{:.0}% | оценок: {} ({:.0}/с) | лучшее: {} gold/min | {:.0} с",
-                                        done * 100.0,
+                                    trf!(
+                                        "{}% | evaluated: {} ({}/s) | best: {} gold/min | {} s",
+                                        format!("{:.0}", done * 100.0),
                                         evaluated,
-                                        per_sec,
+                                        format!("{:.0}", per_sec),
                                         best.map_or("-".to_string(), |b| format!("{b:.2}")),
-                                        elapsed_s
+                                        format!("{:.0}", elapsed_s)
                                     )
                                     .into(),
                                 );
@@ -1055,11 +1104,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             }) => {
                                 log.borrow_mut().insert(
                                     0,
-                                    format!(
-                                        "Готово: лучшее {} gold/min, оценок {}, {:.0} с. Выберите вариант и нажмите Apply.",
+                                    trf!(
+                                        "Done: best {} gold/min, evaluated {}, {} s. Select a variant and press Apply.",
                                         best.map_or("-".to_string(), |b| format!("{b:.2}")),
                                         evaluated,
-                                        elapsed_s
+                                        format!("{:.0}", elapsed_s)
                                     ),
                                 );
                                 log_changed = true;
@@ -1184,7 +1233,7 @@ fn handle_open_result(
 }
 
 fn refresh_project_file_view(window: &MainWindow, session: &ProjectSession) {
-    window.set_current_project_name(session.current_name().into());
+    window.set_current_project_name(i18n::tr_owned(&session.current_name()).into());
     window.set_recent_project_name(session.latest_recent_name().into());
 }
 
@@ -1215,15 +1264,17 @@ fn refresh_optimizer_candidates(window: &MainWindow, candidates: &[OptimizationR
         .iter()
         .enumerate()
         .map(|(index, candidate)| OptimizerCandidate {
-            title: format!(
-                "Variant {} - {:.2} gold/min",
+            title: trf!(
+                "Variant {} - {} gold/min",
                 index + 1,
-                candidate.gold_per_minute
+                format!("{:.2}", candidate.gold_per_minute)
             )
             .into(),
-            detail: format!(
+            detail: trf!(
                 "wall attempts: {} | thread #{} | iteration {}",
-                candidate.walls_used, candidate.worker, candidate.iteration
+                candidate.walls_used,
+                candidate.worker,
+                candidate.iteration
             )
             .into(),
         })
@@ -1269,25 +1320,29 @@ fn parse_count(text: &str, label: &str) -> Result<u32, String> {
 }
 
 fn refresh_view(window: &MainWindow, state: &EditorState, status: &str) {
-    window.set_status_text(status.into());
+    window.set_status_text(i18n::tr_owned(status).into());
     refresh_static_view(window, state);
     refresh_preview(window, state);
     refresh_simulation_view(window, state);
 }
 
 fn refresh_geometry_view(window: &MainWindow, state: &EditorState, status: &str) {
-    window.set_status_text(status.into());
+    window.set_status_text(i18n::tr_owned(status).into());
     refresh_static_view(window, state);
     refresh_preview(window, state);
     window.set_simulation_results_stale(state.simulation_results_stale());
     if state.simulation_results_stale() {
         window.set_armoury_summary(
-            "Simulation results are out of date.\nPress Recalculate after finishing map changes."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nPress Recalculate after finishing map changes.",
+            )
+            .into(),
         );
         window.set_population_economy_summary(
-            "Simulation results are out of date.\nGeometry changed; economy was not recalculated."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nGeometry changed; economy was not recalculated.",
+            )
+            .into(),
         );
         window.set_simulation_tooltip_visible(false);
         refresh_quick_stats(window, state);
@@ -1368,7 +1423,7 @@ fn refresh_timeline_view(window: &MainWindow, state: &EditorState) {
     window.set_timeline_active(state.timeline_len() > 0);
     window.set_timeline_count(state.timeline_len() as i32);
     window.set_timeline_position(state.timeline_position() as f32);
-    window.set_timeline_label(state.timeline_label().into());
+    window.set_timeline_label(i18n::translate_text(&state.timeline_label()).into());
 }
 
 fn refresh_preview(window: &MainWindow, state: &EditorState) {
@@ -1408,12 +1463,16 @@ fn refresh_simulation_view(window: &MainWindow, state: &EditorState) {
 
     if state.simulation_results_stale() {
         window.set_armoury_summary(
-            "Simulation results are out of date.\nPress Recalculate after finishing map changes."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nPress Recalculate after finishing map changes.",
+            )
+            .into(),
         );
         window.set_population_economy_summary(
-            "Simulation results are out of date.\nGeometry changed; economy was not recalculated."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nGeometry changed; economy was not recalculated.",
+            )
+            .into(),
         );
         window.set_simulation_tooltip_visible(false);
         window.set_simulation_cycles(ModelRc::new(VecModel::from(
@@ -1594,6 +1653,13 @@ fn refresh_tooltip_view(window: &MainWindow, state: &EditorState) {
     }
 
     let (title, subtitle, lines) = build_hover_simulation_info(state);
+    // The builders produce English; localize the finished tooltip.
+    let title = i18n::translate_text(&title);
+    let subtitle = i18n::translate_text(&subtitle);
+    let lines = lines
+        .iter()
+        .map(|line| i18n::translate_text(line))
+        .collect::<Vec<_>>();
     let tooltip_visible = state.simulation_tooltips_enabled() && !title.is_empty();
     let tooltip_height = estimate_tooltip_height(&subtitle, &lines);
     window.set_simulation_info_title(title.into());
@@ -1636,16 +1702,19 @@ fn refresh_population_economy_view(window: &MainWindow, state: &EditorState) {
     window.set_tax_index(i32::from(settings.tax_index));
     window.set_food_ratio_index(i32::from(settings.food_ratio_index));
     window.set_tax_label(
-        format!(
-            "Popularity {:+} | coefficient {:.1}",
-            report.tax.popularity, report.tax.coefficient
+        trf!(
+            "Popularity {} | coefficient {}",
+            format!("{:+}", report.tax.popularity),
+            format!("{:.1}", report.tax.coefficient)
         )
         .into(),
     );
     window.set_food_ratio_label(
-        format!(
-            "{} | popularity {:+} | {:.1}x food",
-            report.food_ratio.name, report.food_ratio.popularity, report.food_ratio.multiplier
+        trf!(
+            "{} | popularity {} | {}x food",
+            i18n::tr(report.food_ratio.name),
+            format!("{:+}", report.food_ratio.popularity),
+            format!("{:.1}", report.food_ratio.multiplier)
         )
         .into(),
     );
@@ -1677,7 +1746,8 @@ fn build_combined_economy_summary(
         );
     }
 
-    sections.join("\n\n")
+    // Section builders stay English; the finished report is localized line by line.
+    i18n::translate_text(&sections.join("\n\n"))
 }
 
 fn build_population_economy_report(state: &EditorState) -> simulator::PopulationEconomyReport {
