@@ -1589,14 +1589,9 @@ export component MainWindow inherits Window {
 
                     tooltip := Rectangle {
                         visible: root.simulation-tooltip-visible;
-                        x: min(
-                            parent.width - self.width - 10px,
-                            max(10px, root.simulation-tooltip-x * 1px),
-                        );
-                        y: min(
-                            parent.height - self.height - 10px,
-                            max(10px, root.simulation-tooltip-y * 1px),
-                        );
+                        // Pinned to the bottom-right corner of the map so it never follows the cursor.
+                        x: parent.width - self.width - 10px;
+                        y: parent.height - self.height - 10px;
                         width: 250px;
                         height: root.simulation-tooltip-height * 1px;
                         border-width: 1px;

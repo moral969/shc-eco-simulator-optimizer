@@ -1091,8 +1091,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     .into(),
                                 );
                             }
-                            Ok(OptimizerEvent::Solutions(list)) => {
-                                // Варианты берём прямо из памяти, без файлов.
+                            Ok(OptimizerEvent::Solutions(mut list)) => {
+                                // The core archive is ordered by score (gold minus wall penalty), but the cards
+                                // show plain gold/min, so order them by the displayed value.
+                                list.sort_by(|a, b| {
+                                    b.gold_per_minute
+                                        .partial_cmp(&a.gold_per_minute)
+                                        .unwrap_or(std::cmp::Ordering::Equal)
+                                });
                                 refresh_optimizer_candidates(&window, &list);
                                 *candidates.borrow_mut() = list;
                             }
@@ -1666,15 +1672,8 @@ fn refresh_tooltip_view(window: &MainWindow, state: &EditorState) {
     window.set_simulation_info_subtitle(subtitle.into());
     window.set_simulation_tooltip_visible(tooltip_visible);
     if tooltip_visible {
-        if let Some((hover_x, hover_y)) = state.hover_cell() {
-            let cell_px = (10.0 * window.get_zoom()).round() as i32;
-            let bounds = state.map_bounds();
-            let tooltip_x = (hover_x - bounds.min_x) * cell_px + (cell_px / 2) - 125;
-            let tooltip_y = (bounds.max_y - hover_y - 1) * cell_px - tooltip_height - 12;
-            window.set_simulation_tooltip_x(tooltip_x);
-            window.set_simulation_tooltip_y(tooltip_y);
-            window.set_simulation_tooltip_height(tooltip_height);
-        }
+        // The tooltip is pinned to the bottom-right corner of the map (see main.slint); only its height varies.
+        window.set_simulation_tooltip_height(tooltip_height);
     } else {
         window.set_simulation_tooltip_x(0);
         window.set_simulation_tooltip_y(0);

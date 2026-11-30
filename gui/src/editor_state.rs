@@ -554,6 +554,7 @@ impl EditorState {
         })
     }
 
+    #[cfg(test)]
     pub fn hover_cell(&self) -> Option<(i32, i32)> {
         self.hover_cell
     }

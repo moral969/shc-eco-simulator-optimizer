@@ -69,7 +69,7 @@ impl ProjectFile {
     pub fn into_simulator(
         self,
     ) -> Result<(Simulator, SimulationSettings, PopulationEconomySettings), SimulatorError> {
-        if self.version != 1 && self.version != PROJECT_FORMAT_VERSION {
+        if !matches!(self.version, 1..=PROJECT_FORMAT_VERSION) {
             return Err(SimulatorError::UnsupportedProjectVersion {
                 version: self.version,
             });
@@ -80,14 +80,9 @@ impl ProjectFile {
                 "legacy project map size is missing",
             ))?)
             .ok_or(SimulatorError::InvalidMapSize)?,
-            PROJECT_FORMAT_VERSION => self.bounds.ok_or(SimulatorError::InvalidProject(
+            _ => self.bounds.ok_or(SimulatorError::InvalidProject(
                 "project canvas bounds are missing",
             ))?,
-            _ => {
-                return Err(SimulatorError::InvalidProject(
-                    "project version was not validated",
-                ));
-            }
         };
         let mut simulator = Simulator::from_saved_layout(bounds, self.buildings, self.walls)?;
         if let Some(layout) = self.next_wheat_layout {
