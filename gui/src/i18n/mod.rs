@@ -49,7 +49,7 @@ impl Lang {
     }
 }
 
-static CURRENT: AtomicU8 = AtomicU8::new(Lang::Ru as u8);
+static CURRENT: AtomicU8 = AtomicU8::new(Lang::En as u8);
 
 pub fn lang() -> Lang {
     let value = CURRENT.load(Ordering::Relaxed);

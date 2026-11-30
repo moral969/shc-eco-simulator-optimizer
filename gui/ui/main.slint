@@ -216,14 +216,15 @@ component QuickStatCard inherits Rectangle {
 component PrimaryActionButton inherits Rectangle {
     in property <string> title;
     in property <bool> attention: false;
+    in property <bool> enabled: true;
     callback pressed();
 
     min-width: 150px;
     height: 34px;
     border-width: 1px;
-    border-color: root.attention ? #991b1b : #1f5fa8;
+    border-color: !root.enabled ? #cbd5e1 : (root.attention ? #991b1b : #1f5fa8);
     border-radius: 6px;
-    background: root.attention ? #dc2626 : #256fb8;
+    background: !root.enabled ? #94a3b8 : (root.attention ? #dc2626 : #256fb8);
 
     Text {
         width: 100%;
@@ -237,6 +238,7 @@ component PrimaryActionButton inherits Rectangle {
     }
 
     TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.pressed();
         }
@@ -2309,12 +2311,13 @@ export component MainWindow inherits Window {
                                 min-height: 28px;
                                 max-height: 28px;
 
-                                Button {
+                                PrimaryActionButton {
                                     min-width: 100px;
                                     max-width: 100px;
-                                    text: I18n.t("Apply");
+                                    height: 28px;
+                                    title: "Apply";
                                     enabled: root.optimizer-selected-candidate >= 0 && !root.optimizer-running;
-                                    clicked => { root.apply-optimizer-candidate(); }
+                                    pressed => { root.apply-optimizer-candidate(); }
                                 }
                                 Button {
                                     min-width: 80px;
