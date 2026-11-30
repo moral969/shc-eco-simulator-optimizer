@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BuildStep, BuildingPlacement, BuildingType, EntryPoint, Footprint, MapBounds, PopulationEconomySettings,
-    SimulationSettings, Simulator, SimulatorError, StockpileResource, WallSegment,
+    BuildStep, BuildingPlacement, BuildingType, EntryPoint, Footprint, MapBounds,
+    PopulationEconomySettings, SimulationSettings, Simulator, SimulatorError, StockpileResource,
+    WallSegment,
 };
 
 pub const PROJECT_FORMAT_VERSION: u32 = 3;
@@ -111,7 +112,7 @@ impl From<&BuildingPlacement> for SavedBuilding {
             entry_point: building.entry_point,
             wheat_layout: (building.building_type == BuildingType::WheatFarm)
                 .then_some(building.wheat_layout),
-                anchored: building.anchored,
+            anchored: building.anchored,
         }
     }
 }

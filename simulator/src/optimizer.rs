@@ -310,7 +310,11 @@ fn orphan_wall_steps(sim: &Simulator, fixed: &[BuildStep], plan: &[PlanStep]) ->
         })
         .collect();
     let mut groups = HashSet::new();
-    for wall in plan.iter().filter_map(|s| s.wall.as_ref()).filter(|w| w.kept) {
+    for wall in plan
+        .iter()
+        .filter_map(|s| s.wall.as_ref())
+        .filter(|w| w.kept)
+    {
         if groups.insert(wall.group) {
             known.push(key(wall.sx, wall.sy, wall.ex, wall.ey));
         }
@@ -363,7 +367,9 @@ fn normalize_plan(plan: &[PlanStep]) -> Vec<PlanStep> {
             .map(|(i, _)| i)
             .collect();
         let Some(&first) = idx.first() else { continue };
-        let Some(wall) = out[first].wall.clone() else { continue };
+        let Some(wall) = out[first].wall.clone() else {
+            continue;
+        };
         let horizontal = wall.side == "top" || wall.side == "bottom";
         // hi — последняя клетка; размер берём по типу здания (в группе бывают не только 4x4).
         let (lo, hi) = idx.iter().fold((i32::MAX, i32::MIN), |(lo, hi), &i| {
@@ -500,7 +506,13 @@ fn wall_attempts(sim: &Simulator, plan: &[PlanStep], base: usize) -> usize {
 }
 
 /// Оценка отжига: золото минус штраф за использованные попытки стен.
-fn energy(gold: f64, sim: &Simulator, plan: &[PlanStep], budget: WallBudget, penalty: f64) -> (f64, usize) {
+fn energy(
+    gold: f64,
+    sim: &Simulator,
+    plan: &[PlanStep],
+    budget: WallBudget,
+    penalty: f64,
+) -> (f64, usize) {
     let used = wall_attempts(sim, plan, budget.base);
     (gold - penalty * used as f64, used)
 }
@@ -606,9 +618,7 @@ fn group_index(groups: &[Group], x: i32, y: i32) -> Option<usize> {
 fn free_movable(sim: &Simulator, groups: &[Group]) -> Vec<(u32, BuildingType, i32, i32)> {
     movable(sim)
         .into_iter()
-        .filter(|m| {
-            group_index(groups, m.2, m.3).is_some_and(|g| groups[g].members.len() == 1)
-        })
+        .filter(|m| group_index(groups, m.2, m.3).is_some_and(|g| groups[g].members.len() == 1))
         .collect()
 }
 
@@ -636,7 +646,10 @@ fn placement_ok(sim: &Simulator, rules: Rules, t: BuildingType, x: i32, y: i32) 
 /// Допустимо ли поставить стену (sx, sy)-(ex, ey): она тоже не стоит вплотную к складу.
 fn wall_ok(sim: &Simulator, rules: Rules, sx: i32, sy: i32, ex: i32, ey: i32) -> bool {
     !rules.clearance
-        || rect_clear_of_stockpiles(sim, (sx.min(ex), sy.min(ey), sx.max(ex) + 1, sy.max(ey) + 1))
+        || rect_clear_of_stockpiles(
+            sim,
+            (sx.min(ex), sy.min(ey), sx.max(ex) + 1, sy.max(ey) + 1),
+        )
 }
 
 /// Кластер — группы, соприкасающиеся зданиями. Объединение нескольких исходных групп допустимо,
@@ -706,7 +719,8 @@ fn evaluate(sim: &mut Simulator, settings: SimulationSettings) -> f64 {
         };
         let recipe = weapon.recipe();
         for &armoury_id in &armouries {
-            if let Ok(cycle) = sim.calculate_production_cycle(weapon, workshop_id, armoury_id, settings)
+            if let Ok(cycle) =
+                sim.calculate_production_cycle(weapon, workshop_id, armoury_id, settings)
             {
                 if cycle.total_ticks > 0 {
                     let gross = cycle.timing.output_per_cycle * f64::from(recipe.sell_gold);
@@ -759,7 +773,10 @@ fn preflight(sim: &Simulator, settings: SimulationSettings) -> Vec<String> {
 // ---------------------------------------------------------------- mutations
 
 enum Change {
-    Removed { x: i32, y: i32 },
+    Removed {
+        x: i32,
+        y: i32,
+    },
     Placed(PlanStep),
     /// Новый состав группы с номером index (после переноса/поворота/обмена).
     Group {
@@ -800,7 +817,16 @@ fn mutate(
             relocate(&mut sim, rng, progress, groups, rules, &mut changes)
         }
     } else if roll < 80 {
-        wall_row(&mut sim, rng, progress, plan, groups, rules, budget, &mut changes)
+        wall_row(
+            &mut sim,
+            rng,
+            progress,
+            plan,
+            groups,
+            rules,
+            budget,
+            &mut changes,
+        )
     } else {
         swap(&mut sim, rng, groups, &mut changes)
     };
@@ -815,7 +841,14 @@ fn pick_position(
     radius: i32,
 ) -> Option<(i32, i32)> {
     let fp = Footprint::for_type(t);
-    pick_position_rect(sim, rng, fp.width() as i32, fp.height() as i32, around, radius)
+    pick_position_rect(
+        sim,
+        rng,
+        fp.width() as i32,
+        fp.height() as i32,
+        around,
+        radius,
+    )
 }
 
 /// Левый нижний угол прямоугольника w x h рядом с around (без расширения карты).
@@ -948,7 +981,12 @@ fn move_group(
 
     let ids = members
         .iter()
-        .map(|&(_, x, y)| sim.buildings().iter().find(|b| (b.x, b.y) == (x, y)).map(|b| b.id))
+        .map(|&(_, x, y)| {
+            sim.buildings()
+                .iter()
+                .find(|b| (b.x, b.y) == (x, y))
+                .map(|b| b.id)
+        })
         .collect::<Option<Vec<u32>>>()?;
     let old = (members[0].1, members[0].2);
     let (around, radius) = pick_target(sim, rng, ids[0], old, progress)?;
@@ -1001,9 +1039,8 @@ fn move_group(
 /// Прямоугольник w x h свободен и целиком внутри карты.
 fn area_free(sim: &Simulator, x: i32, y: i32, w: i32, h: i32) -> bool {
     let bounds = sim.map_bounds();
-    (x..x + w).all(|cx| {
-        (y..y + h).all(|cy| bounds.contains(cx, cy) && !sim.is_cell_occupied(cx, cy))
-    })
+    (x..x + w)
+        .all(|cx| (y..y + h).all(|cy| bounds.contains(cx, cy) && !sim.is_cell_occupied(cx, cy)))
 }
 
 /// Одна стена вплотную к ряду мастерских (все стоят впритык друг к другу) -> мастерские ставятся ->
@@ -1089,8 +1126,7 @@ fn wall_row(
     // после переукладки выбранных мастерских, + одна новая.
     let chosen_pos: HashSet<(i32, i32)> = chosen.iter().map(|c| (c.2, c.3)).collect();
     let kept_extra = sim.walls().len().saturating_sub(budget.base);
-    let remaining =
-        removed_groups(plan.iter().filter(|s| !chosen_pos.contains(&(s.x, s.y)))).len();
+    let remaining = removed_groups(plan.iter().filter(|s| !chosen_pos.contains(&(s.x, s.y)))).len();
     if kept_extra + remaining + 1 > budget.max {
         return None;
     }
@@ -1132,7 +1168,13 @@ fn wall_row(
             continue;
         }
         let slots: Vec<(i32, i32)> = (0..k)
-            .map(|i| if rot % 2 == 0 { (x + N * i, y) } else { (x, y + N * i) })
+            .map(|i| {
+                if rot % 2 == 0 {
+                    (x + N * i, y)
+                } else {
+                    (x, y + N * i)
+                }
+            })
             .collect();
         let wall_free = line_cells(sx, sy, ex, ey)
             .iter()
@@ -1246,8 +1288,7 @@ fn wall_group(
     // Бюджет попыток: как в wall_row (группа переукладывается целиком + одна новая стена).
     let member_pos: HashSet<(i32, i32)> = members.iter().map(|m| (m.1, m.2)).collect();
     let kept_extra = sim.walls().len().saturating_sub(budget.base);
-    let remaining =
-        removed_groups(plan.iter().filter(|s| !member_pos.contains(&(s.x, s.y)))).len();
+    let remaining = removed_groups(plan.iter().filter(|s| !member_pos.contains(&(s.x, s.y)))).len();
     if kept_extra + remaining + 1 > budget.max {
         return None;
     }
@@ -1272,7 +1313,12 @@ fn wall_group(
 
     let ids = members
         .iter()
-        .map(|&(_, x, y)| sim.buildings().iter().find(|b| (b.x, b.y) == (x, y)).map(|b| b.id))
+        .map(|&(_, x, y)| {
+            sim.buildings()
+                .iter()
+                .find(|b| (b.x, b.y) == (x, y))
+                .map(|b| b.id)
+        })
         .collect::<Option<Vec<u32>>>()?;
     let old = (members[0].1, members[0].2);
     let (around, radius) = pick_target(sim, rng, ids[0], old, progress)?;
@@ -1556,7 +1602,11 @@ fn coordinator(
         } else {
             "нет".to_string()
         },
-        if cfg.stockpile_clearance { "вкл" } else { "выкл" }
+        if cfg.stockpile_clearance {
+            "вкл"
+        } else {
+            "выкл"
+        }
     )));
 
     let save_to_disk = cfg.save_to_disk;
@@ -1660,6 +1710,9 @@ fn save_archive(dir: &Path, entries: &[Entry]) -> std::io::Result<()> {
         fs::write(dir.join(format!("top_{:02}.json", index + 1)), json)?;
     }
     let report: Vec<&OptimizationResult> = entries.iter().map(|e| &e.result).collect();
-    fs::write(dir.join("report.json"), serde_json::to_string_pretty(&report)?)?;
+    fs::write(
+        dir.join("report.json"),
+        serde_json::to_string_pretty(&report)?,
+    )?;
     Ok(())
 }

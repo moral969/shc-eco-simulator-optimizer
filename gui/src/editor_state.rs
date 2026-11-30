@@ -600,7 +600,9 @@ impl EditorState {
 
     fn toggle_anchor(&mut self, x: i32, y: i32) -> Result<PlacementOutcome, String> {
         self.wall_start = None;
-        Ok(PlacementOutcome::BackendCommand(BackendCommand::ToggleAnchor { x, y }))
+        Ok(PlacementOutcome::BackendCommand(
+            BackendCommand::ToggleAnchor { x, y },
+        ))
     }
 
     pub fn auto_recalculate(&self) -> bool {
@@ -639,7 +641,9 @@ impl EditorState {
                     .buildings()
                     .iter()
                     .filter(|b| b.goods_yard_group_id == Some(group_id))
-                    .fold((i32::MAX, i32::MAX), |acc, b| (acc.0.min(b.x), acc.1.min(b.y)));
+                    .fold((i32::MAX, i32::MAX), |acc, b| {
+                        (acc.0.min(b.x), acc.1.min(b.y))
+                    });
                 (BuildingType::GoodsYard, origin)
             }
             None => (building.building_type, (building.x, building.y)),
@@ -766,12 +770,12 @@ impl EditorState {
                 }
                 vec![(anchor_x, anchor_y)]
             }
-          Some(SelectedTool::Remove)
-        | Some(SelectedTool::SetWoodStock)
-        | Some(SelectedTool::SetIronStock)
-        | Some(SelectedTool::SetWheatStock)
-        | Some(SelectedTool::SetFlourStock)
-        | Some(SelectedTool::Anchor) => vec![(anchor_x, anchor_y)],
+            Some(SelectedTool::Remove)
+            | Some(SelectedTool::SetWoodStock)
+            | Some(SelectedTool::SetIronStock)
+            | Some(SelectedTool::SetWheatStock)
+            | Some(SelectedTool::SetFlourStock)
+            | Some(SelectedTool::Anchor) => vec![(anchor_x, anchor_y)],
             None => Vec::new(),
         }
     }
@@ -883,6 +887,3 @@ mod tests {
         ));
     }
 }
-
-
-

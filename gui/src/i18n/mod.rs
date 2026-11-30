@@ -85,9 +85,9 @@ impl Pack {
     }
 
     fn replace_words(&self, text: &str) -> String {
-        self.words
-            .iter()
-            .fold(text.to_string(), |acc, (from, to)| replace_bounded(&acc, from, to))
+        self.words.iter().fold(text.to_string(), |acc, (from, to)| {
+            replace_bounded(&acc, from, to)
+        })
     }
 }
 

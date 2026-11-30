@@ -84,7 +84,11 @@ pub fn build_drag_cells(preview: &DragPreview) -> Vec<OccupiedCellVisual> {
     preview
         .cells
         .iter()
-        .map(|(x, y)| OccupiedCellVisual { x: *x, y: *y, color })
+        .map(|(x, y)| OccupiedCellVisual {
+            x: *x,
+            y: *y,
+            color,
+        })
         .collect()
 }
 

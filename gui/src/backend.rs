@@ -140,12 +140,7 @@ fn run_backend(
             auto_settings = Some(settings);
         }
         let (message, mut cycle_rows, geometry_changed) = match command {
-            BackendCommand::MoveBuilding {
-                x,
-                y,
-                new_x,
-                new_y,
-            } => {
+            BackendCommand::MoveBuilding { x, y, new_x, new_y } => {
                 simulator.set_defer_path_calculation(true);
                 let previous = simulator.clone();
                 let previous_bounds = previous.map_bounds();
@@ -447,9 +442,7 @@ fn run_backend(
         }
 
         // Автопересчёт: после любого изменения построек сразу считаем циклы.
-        if geometry_changed
-            && let Some(settings) = auto_settings
-        {
+        if geometry_changed && let Some(settings) = auto_settings {
             simulator.calculate_worker_distances();
             paths_stale = false;
             cycle_rows = Some(build_cycle_simulation_rows(&simulator, settings));
@@ -481,7 +474,13 @@ fn move_building(
         .buildings()
         .iter()
         .find(|building| building.occupied_cells().any(|cell| cell == (x, y)))
-        .map(|building| (building.id, building.goods_yard_group_id, building.building_type))
+        .map(|building| {
+            (
+                building.id,
+                building.goods_yard_group_id,
+                building.building_type,
+            )
+        })
         .ok_or("No building at this cell")?;
 
     // Всё, что нужно восстановить после переноса: (x, y, ресурс, якорь).
@@ -501,9 +500,9 @@ fn move_building(
             )
         })
         .collect();
-    let origin = moved
-        .iter()
-        .fold((i32::MAX, i32::MAX), |acc, m| (acc.0.min(m.0), acc.1.min(m.1)));
+    let origin = moved.iter().fold((i32::MAX, i32::MAX), |acc, m| {
+        (acc.0.min(m.0), acc.1.min(m.1))
+    });
     let building_type = if group.is_some() {
         BuildingType::GoodsYard
     } else {

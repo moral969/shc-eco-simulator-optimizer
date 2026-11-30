@@ -37,7 +37,11 @@ pub enum BuildStep {
 impl BuildStep {
     pub fn describe(&self) -> String {
         match self {
-            Self::Building { building_type, x, y } => {
+            Self::Building {
+                building_type,
+                x,
+                y,
+            } => {
                 format!("Placed {} at ({}, {})", building_type.display_name(), x, y)
             }
             Self::Wall {

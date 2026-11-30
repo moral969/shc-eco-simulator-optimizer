@@ -6,18 +6,19 @@ use std::{
 };
 
 use simulator::{
-    BREAD_SELL_GOLD, BuildingType, FLOUR_BUY_GOLD, FLOUR_SELL_GOLD, WHEAT_BUY_GOLD,
-    WHEAT_SELL_GOLD, WOOD_BUY_GOLD, WeaponType, Optimizer, OptimizerConfig, OptimizerEvent, OptimizerHandle,
-    OptimizationResult,
+    BREAD_SELL_GOLD, BuildingType, FLOUR_BUY_GOLD, FLOUR_SELL_GOLD, OptimizationResult, Optimizer,
+    OptimizerConfig, OptimizerEvent, OptimizerHandle, WHEAT_BUY_GOLD, WHEAT_SELL_GOLD,
+    WOOD_BUY_GOLD, WeaponType,
 };
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{
-    I18n, MainWindow, QuickStat, QuickStatOption, OptimizerCandidate, SimulationCycleItem, SimulationInfoLine,
-    i18n,
+    I18n, MainWindow, OptimizerCandidate, QuickStat, QuickStatOption, SimulationCycleItem,
+    SimulationInfoLine,
     backend::{BackendCommand, BackendHandle, BackendUpdate},
     editor_state::{EditorState, PlacementOutcome},
+    i18n,
     project_files::ProjectSession,
     quick_stats::QuickStatId,
     visuals,
@@ -305,7 +306,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .send(BackendCommand::RunCycleSimulation { settings });
             }
             let message = match result {
-                Ok(()) if enabled => "Auto recalculation enabled. Processing simulation...".to_string(),
+                Ok(()) if enabled => {
+                    "Auto recalculation enabled. Processing simulation...".to_string()
+                }
                 Ok(()) => "Auto recalculation disabled".to_string(),
                 Err(error) => error,
             };
@@ -893,7 +896,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let log = Rc::clone(&optimizer_log);
         let candidates = Rc::clone(&optimizer_candidates);
         window.on_run_optimizer(move || {
-            let Some(window) = weak_window.upgrade() else { return };
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
             if slot.borrow().is_some() {
                 return;
             }
@@ -950,7 +955,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let slot = Rc::clone(&optimizer_slot);
         let candidates = Rc::clone(&optimizer_candidates);
         window.on_select_optimizer_candidate(move |index| {
-            let Some(window) = weak_window.upgrade() else { return };
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
             if slot.borrow().is_some() {
                 return;
             }
@@ -976,7 +983,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             refresh_geometry_view(
                 &window,
                 &guard,
-                &format!("Variant {} preview: use the timeline, then press Apply", index + 1),
+                &format!(
+                    "Variant {} preview: use the timeline, then press Apply",
+                    index + 1
+                ),
             );
         });
     }
@@ -985,7 +995,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let weak_window = window.as_weak();
         let state = Arc::clone(&state);
         window.on_close_optimizer_candidate(move || {
-            let Some(window) = weak_window.upgrade() else { return };
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
             let mut guard = state
                 .lock()
                 .expect("editor state lock should not be poisoned");
@@ -1002,7 +1014,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let slot = Rc::clone(&optimizer_slot);
         let candidates = Rc::clone(&optimizer_candidates);
         window.on_apply_optimizer_candidate(move || {
-            let Some(window) = weak_window.upgrade() else { return };
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
             if slot.borrow().is_some() {
                 return;
             }
@@ -1028,8 +1042,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let session = Arc::clone(&project_session);
         let candidates = Rc::clone(&optimizer_candidates);
         window.on_set_language(move |code| {
-            let Some(window) = weak_window.upgrade() else { return };
-            let Some(lang) = i18n::Lang::from_code(code.as_str()) else { return };
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
+            let Some(lang) = i18n::Lang::from_code(code.as_str()) else {
+                return;
+            };
             i18n::set_lang(lang);
             // Bump the revision so every `I18n.t(...)` binding is re-evaluated.
             let strings = window.global::<I18n>();
@@ -1555,7 +1573,8 @@ fn persist_quick_stats(state: &EditorState, session: &Arc<Mutex<ProjectSession>>
 
 fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
     // Пока результаты устарели, показываем прочерки.
-    let report = (!state.simulation_results_stale()).then(|| build_population_economy_report(state));
+    let report =
+        (!state.simulation_results_stale()).then(|| build_population_economy_report(state));
 
     let stats = state
         .quick_stats()

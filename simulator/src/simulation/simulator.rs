@@ -341,7 +341,11 @@ impl Simulator {
         )?;
         let id = candidate.place_building_in_bounds(building_type, x, y)?;
         *self = candidate;
-        self.record_step(BuildStep::Building { building_type, x, y });
+        self.record_step(BuildStep::Building {
+            building_type,
+            x,
+            y,
+        });
         Ok(id)
     }
 
@@ -744,9 +748,11 @@ impl Simulator {
     /// Toggle the anchored flag on a building occupying the given cell.
     /// Returns `Ok(true)` if the flag was flipped, `Ok(false)` if no building was found.
     pub fn toggle_anchor_at(&mut self, x: i32, y: i32) -> Result<bool, SimulatorError> {
-        let Some(target) = self.buildings.iter_mut().find(|building| {
-            building.occupied_cells().any(|cell| cell == (x, y))
-        }) else {
+        let Some(target) = self
+            .buildings
+            .iter_mut()
+            .find(|building| building.occupied_cells().any(|cell| cell == (x, y)))
+        else {
             return Ok(false);
         };
         target.anchored = !target.anchored;
@@ -784,7 +790,11 @@ impl Simulator {
     /// Применяет один шаг журнала; ошибки игнорируются (шаг мог устареть).
     pub fn apply_build_step(&mut self, step: &BuildStep) {
         match step {
-            BuildStep::Building { building_type, x, y } => {
+            BuildStep::Building {
+                building_type,
+                x,
+                y,
+            } => {
                 let _ = self.place_building(*building_type, *x, *y);
             }
             BuildStep::Wall {

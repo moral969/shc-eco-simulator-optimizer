@@ -115,18 +115,33 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
     ("Count population economy", "Учитывать экономику населения"),
     ("Additional resources", "Дополнительные ресурсы"),
     ("Stone quarries + oxen", "Каменоломни + быки"),
-    ("Iron mines (requires Iron Stock)", "Железные шахты (нужен склад железа)"),
-    ("Population, inns, food & tax", "Население, таверны, еда и налог"),
+    (
+        "Iron mines (requires Iron Stock)",
+        "Железные шахты (нужен склад железа)",
+    ),
+    (
+        "Population, inns, food & tax",
+        "Население, таверны, еда и налог",
+    ),
     ("Inns", "Таверны"),
     ("Population slider maximum", "Максимум населения"),
     ("workers", "работники"),
     ("Tax", "Налог"),
     ("Food ratio", "Рацион"),
     ("Total popularity", "Общая популярность"),
-    ("Population economy not counted", "Экономика населения не учитывается"),
+    (
+        "Population economy not counted",
+        "Экономика населения не учитывается",
+    ),
     ("Complete economy report", "Полный отчёт по экономике"),
-    ("Popularity {} | coefficient {}", "Популярность {} | коэффициент {}"),
-    ("{} | popularity {} | {}x food", "{} | популярность {} | еды {}x"),
+    (
+        "Popularity {} | coefficient {}",
+        "Популярность {} | коэффициент {}",
+    ),
+    (
+        "{} | popularity {} | {}x food",
+        "{} | популярность {} | еды {}x",
+    ),
     ("No food", "Без еды"),
     ("Half rations", "Половинный паёк"),
     ("Normal rations", "Обычный паёк"),
@@ -152,9 +167,15 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
     ("Armoury production", "Производство оружия"),
     ("No armoury placed", "Оружейная не размещена"),
     ("Total gold / min", "Всего золота / мин"),
-    ("Iron supply (buy 45 / sell 23)", "Поставки железа (покупка 45 / продажа 23)"),
+    (
+        "Iron supply (buy 45 / sell 23)",
+        "Поставки железа (покупка 45 / продажа 23)",
+    ),
     ("Produced", "Произведено"),
-    ("Required at full workshop output", "Требуется при полной загрузке мастерских"),
+    (
+        "Required at full workshop output",
+        "Требуется при полной загрузке мастерских",
+    ),
     ("Used by workshops", "Использовано мастерскими"),
     ("Bought deficit", "Докуплено (дефицит)"),
     ("Sold surplus", "Продано излишков"),
@@ -173,7 +194,10 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
     ("Input buy gold / min", "Затраты на закупку сырья / мин"),
     ("Bottleneck", "Узкое место"),
     ("Issues:", "Проблемы:"),
-    ("No stockpile is marked for Wheat", "Не назначен склад пшеницы"),
+    (
+        "No stockpile is marked for Wheat",
+        "Не назначен склад пшеницы",
+    ),
     ("No stockpile is marked for Flour", "Не назначен склад муки"),
     ("No Granary placed", "Амбар не размещён"),
     ("Placed economy", "Размещённая экономика"),
@@ -218,21 +242,33 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
     // ---- Tooltips and timeline ----
     ("Wheat sell gold / min", "Золото с продажи пшеницы / мин"),
     ("Flour sell gold / min", "Золото с продажи муки / мин"),
-    ("No reachable Wheat stockpile route", "Нет достижимого маршрута к складу пшеницы"),
-    ("No reachable Wheat/Flour stockpile route", "Нет достижимого маршрута к складам пшеницы/муки"),
+    (
+        "No reachable Wheat stockpile route",
+        "Нет достижимого маршрута к складу пшеницы",
+    ),
+    (
+        "No reachable Wheat/Flour stockpile route",
+        "Нет достижимого маршрута к складам пшеницы/муки",
+    ),
     (
         "No reachable Flour stockpile and Granary route",
         "Нет достижимого маршрута к складу муки и амбару",
     ),
     ("Mean output cycle", "Средний цикл выпуска"),
     ("Repeated intervals", "Повторяющиеся интервалы"),
-    ("First modelled complete batch", "Первая полная партия (модель)"),
+    (
+        "First modelled complete batch",
+        "Первая полная партия (модель)",
+    ),
     (
         "Flat ground; no crowd delay. Cycle capacity assumes available input and storage.",
         "Ровная земля, без задержек из-за толпы. Ёмкость цикла предполагает наличие сырья и места на складе.",
     ),
     ("Field layout", "Схема поля"),
-    ("Run simulation to inspect this workshop", "Запустите симуляцию, чтобы изучить эту мастерскую"),
+    (
+        "Run simulation to inspect this workshop",
+        "Запустите симуляцию, чтобы изучить эту мастерскую",
+    ),
     ("Current product", "Текущий продукт"),
     ("Cycle", "Цикл"),
     ("Travel", "Путь"),
@@ -245,7 +281,10 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
     ("No reachable cycle", "Нет достижимого цикла"),
     ("No resource assigned", "Ресурс не назначен"),
     ("Shared stock consumption", "Общий расход склада"),
-    ("Incoming weapon production by type", "Поступающая продукция по типам"),
+    (
+        "Incoming weapon production by type",
+        "Поступающая продукция по типам",
+    ),
     (
         "No completed workshop cycles are routed here",
         "Сюда не направлены завершённые циклы мастерских",
@@ -255,9 +294,18 @@ pub(super) const PHRASES: &[(&str, &str)] = &[
         "Для этой расстановки порядок постройки не записан",
     ),
     // ---- Core error texts shown in tooltips ----
-    ("no stockpile is marked for Wood", "не назначен склад дерева"),
-    ("no stockpile is marked for Iron", "не назначен склад железа"),
-    ("no stockpile is marked for Wheat", "не назначен склад пшеницы"),
+    (
+        "no stockpile is marked for Wood",
+        "не назначен склад дерева",
+    ),
+    (
+        "no stockpile is marked for Iron",
+        "не назначен склад железа",
+    ),
+    (
+        "no stockpile is marked for Wheat",
+        "не назначен склад пшеницы",
+    ),
     ("no stockpile is marked for Flour", "не назначен склад муки"),
 ];
 
@@ -318,7 +366,10 @@ pub(super) const WORDS: &[(&str, &str)] = &[
     // Economy issues coming from the core
     ("Route", "Маршрут"),
     ("is unreachable", "недостижим"),
-    ("cannot finish its crop/stock routes", "не может завершить маршруты урожая/склада"),
+    (
+        "cannot finish its crop/stock routes",
+        "не может завершить маршруты урожая/склада",
+    ),
     (
         "has no reachable Flour stockpile and Granary route",
         "не имеет достижимого маршрута к складу муки и амбару",
