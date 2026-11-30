@@ -58,6 +58,10 @@ impl QuickStatId {
     }
 
     pub fn group(self) -> &'static str {
+        crate::i18n::tr(self.group_key())
+    }
+
+    fn group_key(self) -> &'static str {
         match self {
             Self::TotalGold | Self::ArmouryGold | Self::GranaryGold => "Economy",
             Self::Wheat | Self::Flour | Self::Bread => "Bread",
@@ -68,6 +72,10 @@ impl QuickStatId {
     }
 
     pub fn label(self) -> &'static str {
+        crate::i18n::tr(self.label_key())
+    }
+
+    fn label_key(self) -> &'static str {
         match self {
             Self::TotalGold => "Total economy",
             Self::ArmouryGold => "Armouries",
@@ -85,6 +93,10 @@ impl QuickStatId {
     }
 
     pub fn unit(self) -> &'static str {
+        crate::i18n::tr(self.unit_key())
+    }
+
+    fn unit_key(self) -> &'static str {
         match self {
             Self::TotalGold | Self::ArmouryGold | Self::GranaryGold => "gold / min",
             Self::Workers => "total",

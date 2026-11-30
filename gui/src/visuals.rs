@@ -57,24 +57,6 @@ pub fn build_occupied_cells(simulator: &Simulator) -> Vec<OccupiedCellVisual> {
     cells
 }
 
-pub fn build_anchor_markers(simulator: &Simulator) -> Vec<MapMarker> {
-    let mut result = Vec::new();
-    let anchor_color = slint::Color::from_argb_u8(230, 217, 70, 239);
-    for building in simulator.buildings() {
-        if !building.anchored {
-            continue;
-        }
-        result.push(MapMarker {
-            x: building.x,
-            y: building.y,
-            text: "⚓".into(),
-            color: slint::Color::from_rgb_u8(255, 255, 255),
-            bg: anchor_color,
-        });
-    }
-    result
-}
-
 pub fn build_preview_cells(cells: &[(i32, i32)]) -> Vec<OccupiedCellVisual> {
     let mut result = Vec::with_capacity(cells.len());
     let color = slint::Color::from_argb_u8(150, 130, 130, 130);

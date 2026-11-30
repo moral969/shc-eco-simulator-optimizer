@@ -1,4 +1,3 @@
-```rust
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -15,7 +14,8 @@ use simulator::{
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{
-    MainWindow, QuickStat, QuickStatOption, OptimizerCandidate, SimulationCycleItem, SimulationInfoLine,
+    I18n, MainWindow, QuickStat, QuickStatOption, OptimizerCandidate, SimulationCycleItem, SimulationInfoLine,
+    i18n,
     backend::{BackendCommand, BackendHandle, BackendUpdate},
     editor_state::{EditorState, PlacementOutcome},
     project_files::ProjectSession,
@@ -28,7 +28,25 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(Mutex::new(EditorState::new()?));
     let project_session = Arc::new(Mutex::new(ProjectSession::new()));
 
-    // Saved quick stat set (if any).
+    // Saved UI language (if any); Russian is the default.
+    {
+        let session = project_session
+            .lock()
+            .expect("project session lock should not be poisoned");
+        if let Some(lang) = session
+            .load_language()
+            .as_deref()
+            .and_then(i18n::Lang::from_code)
+        {
+            i18n::set_lang(lang);
+        }
+    }
+    // Every `I18n.t("...")` in main.slint ends up here.
+    window
+        .global::<I18n>()
+        .on_translate(|key, _revision| i18n::tr_owned(key.as_str()).into());
+
+    // Сохранённый набор быстрых показателей (если есть).
     {
         let session = project_session
             .lock()
@@ -281,7 +299,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let settings = state.simulation_settings();
             let mut result = backend_for_auto_recalculate
                 .send(BackendCommand::SetAutoRecalculate { enabled, settings });
-            // When enabled, immediately recalculate the current layout.
+            // При включении сразу пересчитываем текущую раскладку.
             if enabled && result.is_ok() {
                 result = backend_for_auto_recalculate
                     .send(BackendCommand::RunCycleSimulation { settings });
@@ -794,7 +812,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // ---------------- Quick stats above the map ----------------
+    // ---------------- Быстрые показатели над картой ----------------
     let weak_window = window.as_weak();
     let state_for_quick_toggle = Arc::clone(&state);
     let session_for_quick_toggle = Arc::clone(&project_session);
@@ -829,7 +847,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // ---------------- Optimizer ----------------
     let optimizer_slot: Rc<RefCell<Option<OptimizerHandle>>> = Rc::new(RefCell::new(None));
     let optimizer_log: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
-    // Top variants (up to 3) live only in memory: no files are written, and the list is cleared after Apply.
+    // Топ вариантов (до 3) живёт только в памяти: файлы не пишутся, после Apply список очищается.
     let optimizer_candidates: Rc<RefCell<Vec<OptimizationResult>>> =
         Rc::new(RefCell::new(Vec::new()));
 
@@ -883,7 +901,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut guard = state
                     .lock()
                     .expect("editor state lock should not be poisoned");
-                // Close an open variant preview: the optimizer works with the current map.
+                // Открытый просмотр варианта закрываем: оптимизатор работает с текущей картой.
                 if guard.candidate_open() {
                     guard.set_candidate(None);
                     refresh_geometry_view(&window, &guard, "Optimizer started");
@@ -912,7 +930,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             log.borrow_mut().clear();
             window.set_optimizer_log("".into());
             window.set_optimizer_running(true);
-            window.set_optimizer_status("Запуск...".into());
+            window.set_optimizer_status(i18n::tr("Starting...").into());
         });
     }
 
@@ -925,7 +943,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Variant preview: the map and timeline show the variant; the current layout is untouched.
+    // Просмотр варианта: карта и таймлайн показывают его, текущая расстановка не трогается.
     {
         let weak_window = window.as_weak();
         let state = Arc::clone(&state);
@@ -996,10 +1014,39 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             apply_optimizer_candidate(&window, &state, &backend, candidate.project);
-            // The applied variant is no longer needed: the list is cleared, no files.
+            // Применённый вариант больше не нужен: список очищается, файлов нет.
             candidates.borrow_mut().clear();
             window.set_optimizer_selected_candidate(-1);
             refresh_optimizer_candidates(&window, &[]);
+        });
+    }
+
+    // ---------------- Language ----------------
+    {
+        let weak_window = window.as_weak();
+        let state = Arc::clone(&state);
+        let session = Arc::clone(&project_session);
+        let candidates = Rc::clone(&optimizer_candidates);
+        window.on_set_language(move |code| {
+            let Some(window) = weak_window.upgrade() else { return };
+            let Some(lang) = i18n::Lang::from_code(code.as_str()) else { return };
+            i18n::set_lang(lang);
+            // Bump the revision so every `I18n.t(...)` binding is re-evaluated.
+            let strings = window.global::<I18n>();
+            strings.set_rev(strings.get_rev() + 1);
+
+            let session = session
+                .lock()
+                .expect("project session lock should not be poisoned");
+            let _ = session.save_language(lang.code());
+            refresh_project_file_view(&window, &session);
+
+            // Rebuild the texts that are generated on the Rust side.
+            let state = state
+                .lock()
+                .expect("editor state lock should not be poisoned");
+            refresh_view(&window, &state, "Language changed");
+            refresh_optimizer_candidates(&window, &candidates.borrow());
         });
     }
 
@@ -1021,7 +1068,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     loop {
                         match handle.events.try_recv() {
                             Ok(OptimizerEvent::Log(line)) => {
-                                log.borrow_mut().insert(0, line);
+                                // The core logs in Russian; translated when another language is active.
+                                log.borrow_mut().insert(0, i18n::translate_text(&line));
                                 log_changed = true;
                             }
                             Ok(OptimizerEvent::Progress {
@@ -1032,19 +1080,25 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 best,
                             }) => {
                                 window.set_optimizer_status(
-                                    format!(
-                                        "{:.0}% | оценок: {} ({:.0}/с) | лучшее: {} gold/min | {:.0} с",
-                                        done * 100.0,
+                                    trf!(
+                                        "{}% | evaluated: {} ({}/s) | best: {} gold/min | {} s",
+                                        format!("{:.0}", done * 100.0),
                                         evaluated,
-                                        per_sec,
+                                        format!("{:.0}", per_sec),
                                         best.map_or("-".to_string(), |b| format!("{b:.2}")),
-                                        elapsed_s
+                                        format!("{:.0}", elapsed_s)
                                     )
                                     .into(),
                                 );
                             }
-                            Ok(OptimizerEvent::Solutions(list)) => {
-                                // Take variants directly from memory, without files.
+                            Ok(OptimizerEvent::Solutions(mut list)) => {
+                                // The core archive is ordered by score (gold minus wall penalty), but the cards
+                                // show plain gold/min, so order them by the displayed value.
+                                list.sort_by(|a, b| {
+                                    b.gold_per_minute
+                                        .partial_cmp(&a.gold_per_minute)
+                                        .unwrap_or(std::cmp::Ordering::Equal)
+                                });
                                 refresh_optimizer_candidates(&window, &list);
                                 *candidates.borrow_mut() = list;
                             }
@@ -1056,11 +1110,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             }) => {
                                 log.borrow_mut().insert(
                                     0,
-                                    format!(
-                                        "Готово: лучшее {} gold/min, оценок {}, {:.0} с. Выберите вариант и нажмите Apply.",
+                                    trf!(
+                                        "Done: best {} gold/min, evaluated {}, {} s. Select a variant and press Apply.",
                                         best.map_or("-".to_string(), |b| format!("{b:.2}")),
                                         evaluated,
-                                        elapsed_s
+                                        format!("{:.0}", elapsed_s)
                                     ),
                                 );
                                 log_changed = true;
@@ -1185,7 +1239,7 @@ fn handle_open_result(
 }
 
 fn refresh_project_file_view(window: &MainWindow, session: &ProjectSession) {
-    window.set_current_project_name(session.current_name().into());
+    window.set_current_project_name(i18n::tr_owned(&session.current_name()).into());
     window.set_recent_project_name(session.latest_recent_name().into());
 }
 
@@ -1216,15 +1270,17 @@ fn refresh_optimizer_candidates(window: &MainWindow, candidates: &[OptimizationR
         .iter()
         .enumerate()
         .map(|(index, candidate)| OptimizerCandidate {
-            title: format!(
-                "Variant {} - {:.2} gold/min",
+            title: trf!(
+                "Variant {} - {} gold/min",
                 index + 1,
-                candidate.gold_per_minute
+                format!("{:.2}", candidate.gold_per_minute)
             )
             .into(),
-            detail: format!(
+            detail: trf!(
                 "wall attempts: {} | thread #{} | iteration {}",
-                candidate.walls_used, candidate.worker, candidate.iteration
+                candidate.walls_used,
+                candidate.worker,
+                candidate.iteration
             )
             .into(),
         })
@@ -1270,25 +1326,29 @@ fn parse_count(text: &str, label: &str) -> Result<u32, String> {
 }
 
 fn refresh_view(window: &MainWindow, state: &EditorState, status: &str) {
-    window.set_status_text(status.into());
+    window.set_status_text(i18n::tr_owned(status).into());
     refresh_static_view(window, state);
     refresh_preview(window, state);
     refresh_simulation_view(window, state);
 }
 
 fn refresh_geometry_view(window: &MainWindow, state: &EditorState, status: &str) {
-    window.set_status_text(status.into());
+    window.set_status_text(i18n::tr_owned(status).into());
     refresh_static_view(window, state);
     refresh_preview(window, state);
     window.set_simulation_results_stale(state.simulation_results_stale());
     if state.simulation_results_stale() {
         window.set_armoury_summary(
-            "Simulation results are out of date.\nPress Recalculate after finishing map changes."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nPress Recalculate after finishing map changes.",
+            )
+            .into(),
         );
         window.set_population_economy_summary(
-            "Simulation results are out of date.\nGeometry changed; economy was not recalculated."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nGeometry changed; economy was not recalculated.",
+            )
+            .into(),
         );
         window.set_simulation_tooltip_visible(false);
         refresh_quick_stats(window, state);
@@ -1369,11 +1429,11 @@ fn refresh_timeline_view(window: &MainWindow, state: &EditorState) {
     window.set_timeline_active(state.timeline_len() > 0);
     window.set_timeline_count(state.timeline_len() as i32);
     window.set_timeline_position(state.timeline_position() as f32);
-    window.set_timeline_label(state.timeline_label().into());
+    window.set_timeline_label(i18n::translate_text(&state.timeline_label()).into());
 }
 
 fn refresh_preview(window: &MainWindow, state: &EditorState) {
-    // When dragging, draw the building itself and its boundaries; otherwise use the normal preview.
+    // При перетаскивании рисуем саму постройку и её границы, иначе обычный предпросмотр.
     let drag = state.drag_preview();
     let preview_cells = match &drag {
         Some(preview) => visuals::build_drag_cells(preview),
@@ -1409,12 +1469,16 @@ fn refresh_simulation_view(window: &MainWindow, state: &EditorState) {
 
     if state.simulation_results_stale() {
         window.set_armoury_summary(
-            "Simulation results are out of date.\nPress Recalculate after finishing map changes."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nPress Recalculate after finishing map changes.",
+            )
+            .into(),
         );
         window.set_population_economy_summary(
-            "Simulation results are out of date.\nGeometry changed; economy was not recalculated."
-                .into(),
+            i18n::tr(
+                "Simulation results are out of date.\nGeometry changed; economy was not recalculated.",
+            )
+            .into(),
         );
         window.set_simulation_tooltip_visible(false);
         window.set_simulation_cycles(ModelRc::new(VecModel::from(
@@ -1478,7 +1542,7 @@ fn refresh_simulation_view(window: &MainWindow, state: &EditorState) {
 
     refresh_tooltip_view(window, state);
     refresh_population_economy_view(window, state);
-    // Stats are refreshed after each simulation recalculation.
+    // Показатели обновляются после каждого пересчёта симуляции.
     refresh_quick_stats(window, state);
 }
 
@@ -1490,7 +1554,7 @@ fn persist_quick_stats(state: &EditorState, session: &Arc<Mutex<ProjectSession>>
 }
 
 fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
-    // While results are stale, show dashes.
+    // Пока результаты устарели, показываем прочерки.
     let report = (!state.simulation_results_stale()).then(|| build_population_economy_report(state));
 
     let stats = state
@@ -1525,7 +1589,7 @@ fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
     window.set_quick_stat_options(ModelRc::new(VecModel::from(options)));
 }
 
-/// Stat value and a "good" flag (green/red).
+/// Значение показателя и признак «хорошо» (зелёный/красный).
 fn quick_stat_value(
     state: &EditorState,
     report: &simulator::PopulationEconomyReport,
@@ -1595,21 +1659,21 @@ fn refresh_tooltip_view(window: &MainWindow, state: &EditorState) {
     }
 
     let (title, subtitle, lines) = build_hover_simulation_info(state);
+    // The builders produce English; localize the finished tooltip.
+    let title = i18n::translate_text(&title);
+    let subtitle = i18n::translate_text(&subtitle);
+    let lines = lines
+        .iter()
+        .map(|line| i18n::translate_text(line))
+        .collect::<Vec<_>>();
     let tooltip_visible = state.simulation_tooltips_enabled() && !title.is_empty();
     let tooltip_height = estimate_tooltip_height(&subtitle, &lines);
     window.set_simulation_info_title(title.into());
     window.set_simulation_info_subtitle(subtitle.into());
     window.set_simulation_tooltip_visible(tooltip_visible);
     if tooltip_visible {
-        if let Some((hover_x, hover_y)) = state.hover_cell() {
-            let cell_px = (10.0 * window.get_zoom()).round() as i32;
-            let bounds = state.map_bounds();
-            let tooltip_x = (hover_x - bounds.min_x) * cell_px + (cell_px / 2) - 125;
-            let tooltip_y = (bounds.max_y - hover_y - 1) * cell_px - tooltip_height - 12;
-            window.set_simulation_tooltip_x(tooltip_x);
-            window.set_simulation_tooltip_y(tooltip_y);
-            window.set_simulation_tooltip_height(tooltip_height);
-        }
+        // The tooltip is pinned to the bottom-right corner of the map (see main.slint); only its height varies.
+        window.set_simulation_tooltip_height(tooltip_height);
     } else {
         window.set_simulation_tooltip_x(0);
         window.set_simulation_tooltip_y(0);
@@ -1637,16 +1701,19 @@ fn refresh_population_economy_view(window: &MainWindow, state: &EditorState) {
     window.set_tax_index(i32::from(settings.tax_index));
     window.set_food_ratio_index(i32::from(settings.food_ratio_index));
     window.set_tax_label(
-        format!(
-            "Popularity {:+} | coefficient {:.1}",
-            report.tax.popularity, report.tax.coefficient
+        trf!(
+            "Popularity {} | coefficient {}",
+            format!("{:+}", report.tax.popularity),
+            format!("{:.1}", report.tax.coefficient)
         )
         .into(),
     );
     window.set_food_ratio_label(
-        format!(
-            "{} | popularity {:+} | {:.1}x food",
-            report.food_ratio.name, report.food_ratio.popularity, report.food_ratio.multiplier
+        trf!(
+            "{} | popularity {} | {}x food",
+            i18n::tr(report.food_ratio.name),
+            format!("{:+}", report.food_ratio.popularity),
+            format!("{:.1}", report.food_ratio.multiplier)
         )
         .into(),
     );
@@ -1678,7 +1745,8 @@ fn build_combined_economy_summary(
         );
     }
 
-    sections.join("\n\n")
+    // Section builders stay English; the finished report is localized line by line.
+    i18n::translate_text(&sections.join("\n\n"))
 }
 
 fn build_population_economy_report(state: &EditorState) -> simulator::PopulationEconomyReport {
@@ -2646,4 +2714,3 @@ mod tests {
         assert!(summary.contains("Total: +264.80"));
     }
 }
-```

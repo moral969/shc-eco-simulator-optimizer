@@ -20,11 +20,15 @@ fn bundled_example_projects_decode_successfully() {
         let project: ProjectFile = serde_json::from_str(&json)
             .unwrap_or_else(|error| panic!("could not decode example {}: {error}", path.display()));
         assert!(
-            matches!(project.version, 1 | simulator::PROJECT_FORMAT_VERSION),
+            (1..=simulator::PROJECT_FORMAT_VERSION).contains(&project.version),
             "example {} uses unsupported project version {}",
             path.display(),
             project.version
         );
+        project
+            .clone()
+            .into_simulator()
+            .unwrap_or_else(|error| panic!("could not load example {}: {error}", path.display()));
         assert!(
             !project.buildings.is_empty(),
             "example {} should contain buildings",
