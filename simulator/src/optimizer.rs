@@ -676,9 +676,9 @@ fn clusters_ok(groups: &[Group], touched: &[usize], rules: Rules) -> bool {
         while let Some(g) = stack.pop() {
             count += 1;
             size += groups[g].members.len();
-            for other in 0..groups.len() {
-                if !seen[other] && touch(g, other) {
-                    seen[other] = true;
+            for (other, visited) in seen.iter_mut().enumerate() {
+                if !*visited && touch(g, other) {
+                    *visited = true;
                     stack.push(other);
                 }
             }
@@ -1098,10 +1098,10 @@ fn wall_row(
             if chosen.len() >= row_cap {
                 break;
             }
-            if let Some(w) = workshops.choose(rng) {
-                if !chosen.iter().any(|c| c.0 == w.0) {
-                    chosen.push(*w);
-                }
+            if let Some(w) = workshops.choose(rng)
+                && !chosen.iter().any(|c| c.0 == w.0)
+            {
+                chosen.push(*w);
             }
         }
     } else {
@@ -1647,19 +1647,17 @@ fn coordinator(
 
         let best = {
             let mut a = shared.archive.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((score, worker)) = a.best() {
-                if score > last_best + 1e-9 {
-                    last_best = score;
-                    send(OptimizerEvent::Log(format!(
-                        "новый рекорд: {score:.2} gold/min (поток {worker})"
-                    )));
-                }
+            if let Some((score, worker)) = a.best()
+                && score > last_best + 1e-9
+            {
+                last_best = score;
+                send(OptimizerEvent::Log(format!(
+                    "новый рекорд: {score:.2} gold/min (поток {worker})"
+                )));
             }
             if a.dirty && (finished || last_save.elapsed() > Duration::from_secs(2)) {
-                if save_to_disk {
-                    if let Err(error) = save_archive(&dir, &a.entries) {
-                        send(OptimizerEvent::Log(format!("ошибка сохранения: {error}")));
-                    }
+                if save_to_disk && let Err(error) = save_archive(&dir, &a.entries) {
+                    send(OptimizerEvent::Log(format!("ошибка сохранения: {error}")));
                 }
                 // Варианты уходят в GUI прямо из памяти.
                 send(OptimizerEvent::Solutions(

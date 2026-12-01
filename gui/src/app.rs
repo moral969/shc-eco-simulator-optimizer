@@ -874,18 +874,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     let weak_window = window.as_weak();
     window.on_set_optimizer_max_walls(move |text| {
-        if let (Some(w), Ok(v)) = (weak_window.upgrade(), text.trim().parse::<i32>()) {
-            if v >= 0 {
-                w.set_optimizer_max_walls(v);
-            }
+        if let (Some(w), Ok(v)) = (weak_window.upgrade(), text.trim().parse::<i32>())
+            && v >= 0
+        {
+            w.set_optimizer_max_walls(v);
         }
     });
     let weak_window = window.as_weak();
     window.on_set_optimizer_max_cluster(move |text| {
-        if let (Some(w), Ok(v)) = (weak_window.upgrade(), text.trim().parse::<i32>()) {
-            if v >= 0 {
-                w.set_optimizer_max_cluster(v);
-            }
+        if let (Some(w), Ok(v)) = (weak_window.upgrade(), text.trim().parse::<i32>())
+            && v >= 0
+        {
+            w.set_optimizer_max_cluster(v);
         }
     });
 
