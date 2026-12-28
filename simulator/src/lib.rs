@@ -5,6 +5,7 @@ pub mod optimizer;
 mod project;
 pub mod simulation;
 pub mod walls;
+pub mod optimizer;
 
 pub use build_log::BuildStep;
 pub use buildings::{
@@ -27,5 +28,8 @@ pub use simulation::{
     wheat_output_per_farm_cycle,
 };
 pub use walls::WallSegment;
+pub use optimizer::{
+    OptimizationResult, Optimizer, OptimizerConfig, OptimizerEvent, OptimizerHandle, PlanStep,
+};
 
 pub const DEFAULT_MAP_SIZE: usize = 100;

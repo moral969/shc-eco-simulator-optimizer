@@ -1196,6 +1196,7 @@ export component MainWindow inherits Window {
             alignment: start;
 
 
+            // --- Toolbar (фиксированная высота) ---
             Rectangle {
                 min-height: 42px;
                 max-height: 42px;
@@ -1281,6 +1282,7 @@ export component MainWindow inherits Window {
                 }
             }
 
+            // --- Карта: высота задаётся пользователем через разделитель ---
             HorizontalBox {
                 min-height: root.map-effective-height;
                 max-height: root.map-effective-height;
@@ -1868,6 +1870,7 @@ export component MainWindow inherits Window {
                 }
             }
 
+            // --- Simulation (фиксированная высота) ---
             Rectangle {
                 min-height: 36px;
                 max-height: 36px;
