@@ -1,15 +1,21 @@
+mod build_log;
 pub mod buildings;
 pub mod map;
+pub mod optimizer;
 mod project;
 pub mod simulation;
 pub mod walls;
 pub mod optimizer;
 
+pub use build_log::BuildStep;
 pub use buildings::{
     BuildingComponent, BuildingComponentType, BuildingCost, BuildingPlacement, BuildingType,
     EntryPoint, Footprint, StockpileResource, WORKSHOP_SLOWDOWN_BASE, unit_speed_cells_per_tick,
 };
 pub use map::{CellMap, MapBounds, MapError};
+pub use optimizer::{
+    OptimizationResult, Optimizer, OptimizerConfig, OptimizerEvent, OptimizerHandle, PlanStep,
+};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectFile, SavedBuilding};
 pub use simulation::{
     BREAD_BUY_GOLD, BREAD_SELL_GOLD, BreadBuildingRate, BreadEconomyReport, BuildingDistance,

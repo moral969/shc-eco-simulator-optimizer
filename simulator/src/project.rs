@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BuildingPlacement, BuildingType, EntryPoint, Footprint, MapBounds, PopulationEconomySettings,
-    SimulationSettings, Simulator, SimulatorError, StockpileResource, WallSegment,
+    BuildStep, BuildingPlacement, BuildingType, EntryPoint, Footprint, MapBounds,
+    PopulationEconomySettings, SimulationSettings, Simulator, SimulatorError, StockpileResource,
+    WallSegment,
 };
 
 pub const PROJECT_FORMAT_VERSION: u32 = 3;
@@ -23,6 +24,8 @@ pub struct ProjectFile {
     pub simulation: SimulationSettings,
     #[serde(default)]
     pub population_economy: PopulationEconomySettings,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub build_sequence: Vec<BuildStep>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,13 +62,14 @@ impl ProjectFile {
             simulation,
             population_economy,
             next_wheat_layout: Some(simulator.next_wheat_layout()),
+            build_sequence: simulator.build_log().to_vec(),
         }
     }
 
     pub fn into_simulator(
         self,
     ) -> Result<(Simulator, SimulationSettings, PopulationEconomySettings), SimulatorError> {
-        if self.version != 1 && self.version != PROJECT_FORMAT_VERSION {
+        if !matches!(self.version, 1..=PROJECT_FORMAT_VERSION) {
             return Err(SimulatorError::UnsupportedProjectVersion {
                 version: self.version,
             });
@@ -76,18 +80,16 @@ impl ProjectFile {
                 "legacy project map size is missing",
             ))?)
             .ok_or(SimulatorError::InvalidMapSize)?,
-            PROJECT_FORMAT_VERSION => self.bounds.ok_or(SimulatorError::InvalidProject(
+            _ => self.bounds.ok_or(SimulatorError::InvalidProject(
                 "project canvas bounds are missing",
             ))?,
-            _ => {
-                return Err(SimulatorError::InvalidProject(
-                    "project version was not validated",
-                ));
-            }
         };
         let mut simulator = Simulator::from_saved_layout(bounds, self.buildings, self.walls)?;
         if let Some(layout) = self.next_wheat_layout {
             simulator.restore_next_wheat_layout(layout)?;
+        }
+        if !self.build_sequence.is_empty() {
+            simulator.set_build_log(self.build_sequence);
         }
         Ok((
             simulator,
@@ -109,7 +111,7 @@ impl From<&BuildingPlacement> for SavedBuilding {
             entry_point: building.entry_point,
             wheat_layout: (building.building_type == BuildingType::WheatFarm)
                 .then_some(building.wheat_layout),
-                anchored: building.anchored,
+            anchored: building.anchored,
         }
     }
 }

@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 use crate::backend::{BackendCommand, CycleSimulationRow};
+use crate::quick_stats::QuickStatSelection;
 use simulator::{
     BuildingType, DEFAULT_MAP_SIZE, Footprint, PopulationEconomySettings, SimulationSettings,
     Simulator, StockpileResource, WeaponType, clamped_fear_factor, walls::line_cells,
@@ -20,6 +23,22 @@ pub enum PlacementOutcome {
     Status(String),
 }
 
+struct DragState {
+    building_type: BuildingType,
+    origin: (i32, i32),
+    grab_offset: (i32, i32),
+}
+
+pub struct DragPreview {
+    pub building_type: BuildingType,
+    pub cells: Vec<(i32, i32)>,
+    pub x: i32,
+    pub y: i32,
+    pub width: usize,
+    pub height: usize,
+    pub blocked: bool,
+}
+
 pub struct EditorState {
     simulator: Simulator,
     selected: Option<SelectedTool>,
@@ -30,6 +49,12 @@ pub struct EditorState {
     population_economy_settings: PopulationEconomySettings,
     cycle_rows: Vec<CycleSimulationRow>,
     simulation_results_stale: bool,
+    timeline_position: usize,
+    timeline_preview: Option<Simulator>,
+    candidate: Option<Simulator>,
+    drag: Option<DragState>,
+    auto_recalculate: bool,
+    quick_stats: QuickStatSelection,
 }
 
 impl EditorState {
@@ -44,7 +69,21 @@ impl EditorState {
             population_economy_settings: PopulationEconomySettings::default(),
             cycle_rows: Vec::new(),
             simulation_results_stale: true,
+            timeline_position: 0,
+            timeline_preview: None,
+            candidate: None,
+            drag: None,
+            auto_recalculate: false,
+            quick_stats: QuickStatSelection::default(),
         })
+    }
+
+    pub fn quick_stats(&self) -> &QuickStatSelection {
+        &self.quick_stats
+    }
+
+    pub fn quick_stats_mut(&mut self) -> &mut QuickStatSelection {
+        &mut self.quick_stats
     }
 
     pub fn map_size(&self) -> usize {
@@ -57,6 +96,74 @@ impl EditorState {
 
     pub fn set_simulator(&mut self, simulator: Simulator) {
         self.simulator = simulator;
+        self.timeline_position = self.timeline_len();
+        self.timeline_preview = None;
+    }
+
+    pub fn view_simulator(&self) -> &Simulator {
+        self.timeline_preview
+            .as_ref()
+            .or(self.candidate.as_ref())
+            .unwrap_or(&self.simulator)
+    }
+
+    pub fn timeline_len(&self) -> usize {
+        self.timeline_source().build_log().len()
+    }
+
+    pub fn timeline_position(&self) -> usize {
+        self.timeline_position
+    }
+
+    pub fn timeline_previewing(&self) -> bool {
+        self.timeline_preview.is_some() || self.candidate.is_some()
+    }
+
+    fn timeline_source(&self) -> &Simulator {
+        self.candidate.as_ref().unwrap_or(&self.simulator)
+    }
+
+    pub fn candidate_open(&self) -> bool {
+        self.candidate.is_some()
+    }
+
+    pub fn set_candidate(&mut self, candidate: Option<Simulator>) {
+        self.candidate = candidate;
+        self.timeline_preview = None;
+        self.timeline_position = self.timeline_len();
+        self.drag = None;
+        self.wall_start = None;
+    }
+
+    pub fn set_timeline_position(&mut self, position: usize) {
+        let len = self.timeline_len();
+        let position = position.min(len);
+        if position == self.timeline_position {
+            return;
+        }
+        self.timeline_position = position;
+        self.timeline_preview = if position >= len {
+            None
+        } else {
+            self.timeline_source().replay_build_log(position)
+        };
+    }
+
+    pub fn timeline_label(&self) -> String {
+        let len = self.timeline_len();
+        if len == 0 {
+            return "No build order recorded for this layout".to_string();
+        }
+        let position = self.timeline_position;
+        if position == 0 {
+            return format!("Step 0 / {}: empty map", len);
+        }
+        format!(
+            "Step {} / {}: {}",
+            position,
+            len,
+            self.timeline_source().build_log()[position - 1].describe()
+        )
     }
 
     pub fn set_cycle_rows(&mut self, cycle_rows: Vec<CycleSimulationRow>) {
@@ -436,6 +543,7 @@ impl EditorState {
         })
     }
 
+    #[cfg(test)]
     pub fn hover_cell(&self) -> Option<(i32, i32)> {
         self.hover_cell
     }
@@ -481,7 +589,121 @@ impl EditorState {
 
     fn toggle_anchor(&mut self, x: i32, y: i32) -> Result<PlacementOutcome, String> {
         self.wall_start = None;
-        Ok(PlacementOutcome::BackendCommand(BackendCommand::ToggleAnchor { x, y }))
+        Ok(PlacementOutcome::BackendCommand(
+            BackendCommand::ToggleAnchor { x, y },
+        ))
+    }
+
+    pub fn auto_recalculate(&self) -> bool {
+        self.auto_recalculate
+    }
+
+    pub fn set_auto_recalculate(&mut self, enabled: bool) {
+        self.auto_recalculate = enabled;
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    pub fn begin_drag(&mut self, x: f32, y: f32) -> bool {
+        self.drag = None;
+        if self.selected.is_some() {
+            return false;
+        }
+
+        let cell = (x.floor() as i32, y.floor() as i32);
+        let Some(building) = self
+            .simulator
+            .buildings()
+            .iter()
+            .find(|building| building.occupied_cells().any(|c| c == cell))
+        else {
+            return false;
+        };
+        let (building_type, origin) = match building.goods_yard_group_id {
+            Some(group_id) => {
+                let origin = self
+                    .simulator
+                    .buildings()
+                    .iter()
+                    .filter(|b| b.goods_yard_group_id == Some(group_id))
+                    .fold((i32::MAX, i32::MAX), |acc, b| {
+                        (acc.0.min(b.x), acc.1.min(b.y))
+                    });
+                (BuildingType::GoodsYard, origin)
+            }
+            None => (building.building_type, (building.x, building.y)),
+        };
+
+        self.drag = Some(DragState {
+            building_type,
+            origin,
+            grab_offset: (cell.0 - origin.0, cell.1 - origin.1),
+        });
+        self.set_hover_cell(x, y);
+        true
+    }
+
+    fn drag_target(&self) -> Option<(i32, i32)> {
+        let drag = self.drag.as_ref()?;
+        let (hover_x, hover_y) = self.hover_cell?;
+        Some((hover_x - drag.grab_offset.0, hover_y - drag.grab_offset.1))
+    }
+
+    pub fn finish_drag(&mut self, x: f32, y: f32) -> Option<BackendCommand> {
+        self.set_hover_cell(x, y);
+        let target = self.drag_target();
+        let drag = self.drag.take()?;
+        let (new_x, new_y) = target?;
+        if (new_x, new_y) == drag.origin {
+            return None;
+        }
+
+        Some(BackendCommand::MoveBuilding {
+            x: drag.origin.0 + drag.grab_offset.0,
+            y: drag.origin.1 + drag.grab_offset.1,
+            new_x,
+            new_y,
+        })
+    }
+
+    pub fn cancel_drag(&mut self) {
+        self.drag = None;
+    }
+
+    pub fn drag_preview(&self) -> Option<DragPreview> {
+        let drag = self.drag.as_ref()?;
+        let (new_x, new_y) = self.drag_target()?;
+        let footprint = Footprint::for_type(drag.building_type);
+        let bounds = self.simulator.map_bounds();
+        let own: HashSet<(i32, i32)> = footprint
+            .occupied_offsets()
+            .map(|(dx, dy)| (drag.origin.0 + dx as i32, drag.origin.1 + dy as i32))
+            .collect();
+
+        let mut cells = Vec::new();
+        let mut blocked = false;
+        for (dx, dy) in footprint.occupied_offsets() {
+            let cell = (new_x + dx as i32, new_y + dy as i32);
+            if !bounds.contains(cell.0, cell.1) {
+                continue;
+            }
+            if self.simulator.is_cell_occupied(cell.0, cell.1) && !own.contains(&cell) {
+                blocked = true;
+            }
+            cells.push(cell);
+        }
+
+        Some(DragPreview {
+            building_type: drag.building_type,
+            cells,
+            x: new_x,
+            y: new_y,
+            width: footprint.width(),
+            height: footprint.height(),
+            blocked,
+        })
     }
 
     pub fn clear_pending_wall(&mut self) {
@@ -530,12 +752,12 @@ impl EditorState {
                 }
                 vec![(anchor_x, anchor_y)]
             }
-          Some(SelectedTool::Remove)
-        | Some(SelectedTool::SetWoodStock)
-        | Some(SelectedTool::SetIronStock)
-        | Some(SelectedTool::SetWheatStock)
-        | Some(SelectedTool::SetFlourStock)
-        | Some(SelectedTool::Anchor) => vec![(anchor_x, anchor_y)],
+            Some(SelectedTool::Remove)
+            | Some(SelectedTool::SetWoodStock)
+            | Some(SelectedTool::SetIronStock)
+            | Some(SelectedTool::SetWheatStock)
+            | Some(SelectedTool::SetFlourStock)
+            | Some(SelectedTool::Anchor) => vec![(anchor_x, anchor_y)],
             None => Vec::new(),
         }
     }
