@@ -23,16 +23,12 @@ pub enum PlacementOutcome {
     Status(String),
 }
 
-/// Перетаскиваемая постройка (Goods Yard целиком, по левому нижнему углу группы).
 struct DragState {
     building_type: BuildingType,
-    /// Левый нижний угол постройки в момент захвата.
     origin: (i32, i32),
-    /// Смещение захваченной клетки от угла постройки.
     grab_offset: (i32, i32),
 }
 
-/// Что рисовать под курсором при перетаскивании.
 pub struct DragPreview {
     pub building_type: BuildingType,
     pub cells: Vec<(i32, i32)>,
@@ -40,7 +36,6 @@ pub struct DragPreview {
     pub y: i32,
     pub width: usize,
     pub height: usize,
-    /// true — новое место пересекается с другими постройками или стенами.
     pub blocked: bool,
 }
 
@@ -54,13 +49,11 @@ pub struct EditorState {
     population_economy_settings: PopulationEconomySettings,
     cycle_rows: Vec<CycleSimulationRow>,
     simulation_results_stale: bool,
-    /// Шаг таймлайна: 0..=длина журнала. Равен длине — показывается настоящая раскладка.
     timeline_position: usize,
     timeline_preview: Option<Simulator>,
     candidate: Option<Simulator>,
     drag: Option<DragState>,
     auto_recalculate: bool,
-    /// Показатели в полосе над картой.
     quick_stats: QuickStatSelection,
 }
 
@@ -102,13 +95,11 @@ impl EditorState {
     }
 
     pub fn set_simulator(&mut self, simulator: Simulator) {
-        // Любое изменение от бэкенда возвращает таймлайн на последний шаг.
         self.simulator = simulator;
         self.timeline_position = self.timeline_len();
         self.timeline_preview = None;
     }
 
-    /// Что рисовать на карте: проигранный до выбранного шага симулятор или настоящий.
     pub fn view_simulator(&self) -> &Simulator {
         self.timeline_preview
             .as_ref()
@@ -128,7 +119,6 @@ impl EditorState {
         self.timeline_preview.is_some() || self.candidate.is_some()
     }
 
-    /// Расстановка, по журналу которой работает таймлайн: вариант оптимизатора или текущая карта.
     fn timeline_source(&self) -> &Simulator {
         self.candidate.as_ref().unwrap_or(&self.simulator)
     }
@@ -137,7 +127,6 @@ impl EditorState {
         self.candidate.is_some()
     }
 
-    /// Открывает вариант оптимизатора на карте (None — закрыть). Таймлайн встаёт на последний шаг.
     pub fn set_candidate(&mut self, candidate: Option<Simulator>) {
         self.candidate = candidate;
         self.timeline_preview = None;
@@ -617,8 +606,6 @@ impl EditorState {
         self.drag.is_some()
     }
 
-    /// Захват постройки под курсором. Работает только когда инструмент не выбран,
-    /// поэтому назначение ресурсов складу, стены и якорь никогда не двигают постройку.
     pub fn begin_drag(&mut self, x: f32, y: f32) -> bool {
         self.drag = None;
         if self.selected.is_some() {
@@ -658,14 +645,12 @@ impl EditorState {
         true
     }
 
-    /// Новый левый нижний угол перетаскиваемой постройки по текущему положению курсора.
     fn drag_target(&self) -> Option<(i32, i32)> {
         let drag = self.drag.as_ref()?;
         let (hover_x, hover_y) = self.hover_cell?;
         Some((hover_x - drag.grab_offset.0, hover_y - drag.grab_offset.1))
     }
 
-    /// Завершает перетаскивание; возвращает команду переноса, если постройка сдвинулась.
     pub fn finish_drag(&mut self, x: f32, y: f32) -> Option<BackendCommand> {
         self.set_hover_cell(x, y);
         let target = self.drag_target();
@@ -687,13 +672,11 @@ impl EditorState {
         self.drag = None;
     }
 
-    /// Контур и клетки постройки на новом месте (None, если ничего не тащим).
     pub fn drag_preview(&self) -> Option<DragPreview> {
         let drag = self.drag.as_ref()?;
         let (new_x, new_y) = self.drag_target()?;
         let footprint = Footprint::for_type(drag.building_type);
         let bounds = self.simulator.map_bounds();
-        // Старые клетки постройки освободятся при переносе, конфликтом они не считаются.
         let own: HashSet<(i32, i32)> = footprint
             .occupied_offsets()
             .map(|(dx, dy)| (drag.origin.0 + dx as i32, drag.origin.1 + dy as i32))
@@ -703,7 +686,6 @@ impl EditorState {
         let mut blocked = false;
         for (dx, dy) in footprint.occupied_offsets() {
             let cell = (new_x + dx as i32, new_y + dy as i32);
-            // Вне карты клетки не рисуем: при установке карта расширится сама.
             if !bounds.contains(cell.0, cell.1) {
                 continue;
             }

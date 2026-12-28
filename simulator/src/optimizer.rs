@@ -1,6 +1,3 @@
-//! Оптимизатор расстановки: параллельный симулированный отжиг + архив лучших решений.
-//! Логику ядра не трогает — только вызывает публичные функции Simulator.
-
 use std::{
     collections::HashSet,
     fs,
@@ -25,41 +22,25 @@ use crate::{
     Simulator, StockpileResource, walls::line_cells,
 };
 
-/// Отступ от края карты, при котором place_building/place_wall не расширяют карту.
 const MARGIN: i32 = 55;
-/// Сторона мастерской.
 const N: i32 = 4;
-/// Максимум мастерских в одном ряду под одной стеной.
 const MAX_ROW: usize = 8;
 const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
 #[derive(Debug, Clone)]
 pub struct OptimizerConfig {
-    /// Итераций на один поток.
     pub max_iterations: usize,
     pub threads: usize,
-    /// Сколько лучших решений хранить.
     pub top_n: usize,
-    /// Минимум отличающихся зданий, чтобы решения считались разными.
     pub min_diff: usize,
-    /// Максимум попыток стены в одном решении (одна попытка = одна стена любой длины,
-    /// которая разворачивает сразу ряд мастерских; снимать её необязательно). 0 — стены не используются.
     pub max_walls: usize,
-    /// Штраф (gold/мин) за каждую использованную попытку стены: чем больше мастерских
-    /// разворачивается одной стеной, тем меньше штрафов и тем удобнее строить.
     pub wall_penalty: f64,
-    /// Вокруг склада (включая диагонали) остаётся свободная клетка: здания вплотную к складу не ставятся.
     pub stockpile_clearance: bool,
-    /// Соприкасавшиеся на исходной карте здания — неделимые группы (двигаются и вращаются целиком).
     pub keep_groups: bool,
-    /// Максимум зданий в кластере из слипшихся исходных групп. 0 — без ограничения.
-    /// Не запрещает двигать исходную группу, даже если она сама больше лимита.
     pub max_cluster_size: usize,
     pub initial_temperature: f64,
     pub final_temperature: f64,
     pub output_dir: PathBuf,
-    /// true — топ решений дополнительно пишется в output_dir (top_NN.json, report.json).
-    /// GUI ставит false и забирает варианты из OptimizerEvent::Solutions.
     pub save_to_disk: bool,
 }
 
@@ -86,52 +67,39 @@ impl Default for OptimizerConfig {
     }
 }
 
-/// Стена, которой разворачивается целый ряд мастерских (общая для всех мастерских группы).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WallPlan {
-    /// Номер группы: мастерские с одним номером развёрнуты одной стеной.
     pub group: u32,
-    /// "top"/"right"/"bottom"/"left" — с какой стороны вплотную стоит стена.
     pub side: String,
     pub sx: i32,
     pub sy: i32,
     pub ex: i32,
     pub ey: i32,
-    /// true — стену после постройки не снимают.
     pub kept: bool,
 }
 
-/// Шаг порядка построения.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanStep {
     pub building_type: BuildingType,
     pub x: i32,
     pub y: i32,
-    /// None — просто здание. Some — сначала стена (одна на всю группу), потом мастерские группы,
-    /// потом стена снимается, если не kept (вход остаётся повёрнутым).
     pub wall: Option<WallPlan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OptimizationResult {
-    /// Чистое золото/мин.
     pub gold_per_minute: f64,
-    /// Оценка отжига: золото минус штраф за попытки стен (по ней сортируется архив).
     pub score: f64,
-    /// Сколько попыток стены использовано в решении.
     pub walls_used: usize,
     pub worker: usize,
     pub iteration: usize,
-    /// Порядок, в котором выжившие здания были поставлены в последний раз.
     pub build_order: Vec<PlanStep>,
-    /// Точное решение (со входами). Совместимо с File -> Open.
     pub project: ProjectFile,
 }
 
 #[derive(Debug, Clone)]
 pub enum OptimizerEvent {
     Log(String),
-    /// Текущий топ решений (по убыванию score), целиком из памяти.
     Solutions(Vec<OptimizationResult>),
     Progress {
         elapsed_s: f64,
@@ -198,7 +166,6 @@ impl Archive {
         }
     }
 
-    /// Чистое золото лучшего решения (по score) и поток, который его нашёл.
     fn best(&self) -> Option<(f64, usize)> {
         self.entries
             .first()
@@ -240,7 +207,6 @@ struct Shared {
     archive: Mutex<Archive>,
     evaluated: AtomicU64,
     iterations: AtomicU64,
-    /// Неподвижная часть раскладки: с неё начинается таймлайн.
     fixed_steps: Vec<BuildStep>,
 }
 
@@ -264,7 +230,6 @@ impl Shared {
         }
         let build_order = normalize_plan(plan);
         let mut project = ProjectFile::capture(sim, self.settings, self.population);
-        // Оставленные стены без мастерских в плане тоже должны попасть в журнал.
         let orphans = orphan_wall_steps(sim, &self.fixed_steps, &build_order);
         project.build_sequence = self
             .fixed_steps
@@ -292,9 +257,6 @@ impl Shared {
     }
 }
 
-/// Оставленные стены (kept), которых нет ни в неподвижной части, ни среди шагов плана:
-/// их мастерские потом переехали, а стена в расстановке осталась. Без этих шагов журнал
-/// не воспроизводит итоговую карту, и «лишние» стены появляются на последнем шаге таймлайна.
 fn orphan_wall_steps(sim: &Simulator, fixed: &[BuildStep], plan: &[PlanStep]) -> Vec<BuildStep> {
     let key = |sx: i32, sy: i32, ex: i32, ey: i32| (sx.min(ex), sy.min(ey), sx.max(ex), sy.max(ey));
     let mut known: Vec<(i32, i32, i32, i32)> = fixed
@@ -354,8 +316,6 @@ fn layout_keys(sim: &Simulator) -> HashSet<String> {
         .collect()
 }
 
-/// Для снимаемых стен укорачивает линию до реально оставшихся мастерских группы
-/// (часть мастерских могла быть переставлена позже). Оставленные стены не трогает.
 fn normalize_plan(plan: &[PlanStep]) -> Vec<PlanStep> {
     let mut out = plan.to_vec();
     let groups: HashSet<u32> = removed_groups(plan.iter());
@@ -371,7 +331,6 @@ fn normalize_plan(plan: &[PlanStep]) -> Vec<PlanStep> {
             continue;
         };
         let horizontal = wall.side == "top" || wall.side == "bottom";
-        // hi — последняя клетка; размер берём по типу здания (в группе бывают не только 4x4).
         let (lo, hi) = idx.iter().fold((i32::MAX, i32::MIN), |(lo, hi), &i| {
             let v = if horizontal { out[i].x } else { out[i].y };
             let s = Footprint::for_type(out[i].building_type).width() as i32;
@@ -392,8 +351,6 @@ fn normalize_plan(plan: &[PlanStep]) -> Vec<PlanStep> {
     out
 }
 
-/// Неподвижная часть исходной раскладки в порядке построения:
-/// стены, склады/заякоренные здания, назначения складов.
 fn fixed_steps(layout: &Simulator) -> Vec<BuildStep> {
     let mut steps: Vec<BuildStep> = layout
         .walls()
@@ -406,7 +363,6 @@ fn fixed_steps(layout: &Simulator) -> Vec<BuildStep> {
         })
         .collect();
     let free: HashSet<u32> = movable(layout).iter().map(|m| m.0).collect();
-    // Goods Yard состоит из 4 стеков: ставим один раз, по левому нижнему углу группы.
     let mut yards: Vec<(u32, i32, i32)> = Vec::new();
     for b in layout.buildings().iter().filter(|b| !free.contains(&b.id)) {
         match b.goods_yard_group_id {
@@ -441,8 +397,6 @@ fn fixed_steps(layout: &Simulator) -> Vec<BuildStep> {
     steps
 }
 
-/// План оптимизатора -> шаги: у ряда под одной стеной сначала стена, потом все мастерские ряда,
-/// потом снятие стены (если не kept).
 fn plan_steps(plan: &[PlanStep]) -> Vec<BuildStep> {
     let building = |s: &PlanStep| BuildStep::Building {
         building_type: s.building_type,
@@ -486,26 +440,20 @@ fn plan_steps(plan: &[PlanStep]) -> Vec<BuildStep> {
 
 #[derive(Debug, Clone, Copy)]
 struct WallBudget {
-    /// Максимум попыток стены.
     max: usize,
-    /// Сколько стен было в исходной раскладке (их не считаем).
     base: usize,
 }
 
-/// Номера групп со снимаемой стеной (оставленные стены считаются по самому симулятору).
 fn removed_groups<'a>(steps: impl Iterator<Item = &'a PlanStep>) -> HashSet<u32> {
     steps
         .filter_map(|s| s.wall.as_ref().filter(|w| !w.kept).map(|w| w.group))
         .collect()
 }
 
-/// Сколько попыток стены использовано: оставленные стены (лишние в симуляторе)
-/// плюс группы со снятой стеной, у которых ещё есть мастерские в плане.
 fn wall_attempts(sim: &Simulator, plan: &[PlanStep], base: usize) -> usize {
     sim.walls().len().saturating_sub(base) + removed_groups(plan.iter()).len()
 }
 
-/// Оценка отжига: золото минус штраф за использованные попытки стен.
 fn energy(
     gold: f64,
     sim: &Simulator,
@@ -545,42 +493,31 @@ fn movable(sim: &Simulator) -> Vec<(u32, BuildingType, i32, i32)> {
 
 // ---------------------------------------------------------------- groups & rules
 
-/// Ограничения, которые учитываются при генерации вариантов.
 #[derive(Debug, Clone, Copy)]
 struct Rules {
-    /// Вокруг склада (включая диагонали) должна оставаться свободная клетка.
     clearance: bool,
-    /// Максимум зданий в кластере из нескольких исходных групп (0 — без ограничения).
     max_cluster: usize,
 }
 
-/// Неделимая группа: здания, соприкасавшиеся на исходной карте.
-/// Двигается и вращается только целиком (ID зданий при переносе меняются, поэтому храним координаты).
 #[derive(Debug, Clone)]
 struct Group {
-    /// (тип, x, y) каждого здания: текущий левый нижний угол.
     members: Vec<(BuildingType, i32, i32)>,
 }
 
-/// Прямоугольник здания: (x0, y0, x1, y1), x1/y1 не включительно.
 fn rect_of(t: BuildingType, x: i32, y: i32) -> (i32, i32, i32, i32) {
     let fp = Footprint::for_type(t);
     (x, y, x + fp.width() as i32, y + fp.height() as i32)
 }
 
-/// Прямоугольники соприкасаются сторонами (общий отрезок границы). Касание одним углом не считается.
 fn rects_touch(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
     ((a.2 == b.0 || b.2 == a.0) && a.1 < b.3 && b.1 < a.3)
         || ((a.3 == b.1 || b.3 == a.1) && a.0 < b.2 && b.0 < a.2)
 }
 
-/// Между прямоугольниками нет свободной клетки: касание сторонами, углом или пересечение.
 fn rects_near(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
     a.0 <= b.2 && b.0 <= a.2 && a.1 <= b.3 && b.1 <= a.3
 }
 
-/// Исходные группы: компоненты связности подвижных зданий.
-/// При keep_groups = false каждое здание — отдельная группа (прежнее поведение).
 fn initial_groups(sim: &Simulator, keep_groups: bool) -> Vec<Group> {
     let list = movable(sim);
     let rects: Vec<_> = list.iter().map(|m| rect_of(m.1, m.2, m.3)).collect();
@@ -607,14 +544,12 @@ fn initial_groups(sim: &Simulator, keep_groups: bool) -> Vec<Group> {
     groups
 }
 
-/// Номер группы, в которую входит здание с левым нижним углом (x, y).
 fn group_index(groups: &[Group], x: i32, y: i32) -> Option<usize> {
     groups
         .iter()
         .position(|g| g.members.iter().any(|m| (m.1, m.2) == (x, y)))
 }
 
-/// Подвижные здания из одиночных групп (их можно двигать по одному).
 fn free_movable(sim: &Simulator, groups: &[Group]) -> Vec<(u32, BuildingType, i32, i32)> {
     movable(sim)
         .into_iter()
@@ -622,12 +557,10 @@ fn free_movable(sim: &Simulator, groups: &[Group]) -> Vec<(u32, BuildingType, i3
         .collect()
 }
 
-/// Здание не стоит вплотную (в том числе по диагонали) к складу.
 fn clear_of_stockpiles(sim: &Simulator, t: BuildingType, x: i32, y: i32) -> bool {
     rect_clear_of_stockpiles(sim, rect_of(t, x, y))
 }
 
-/// Прямоугольник не стоит вплотную (в том числе по диагонали) к складу.
 fn rect_clear_of_stockpiles(sim: &Simulator, rect: (i32, i32, i32, i32)) -> bool {
     !sim.buildings().iter().any(|s| {
         s.building_type == BuildingType::Stockpile
@@ -638,12 +571,10 @@ fn rect_clear_of_stockpiles(sim: &Simulator, rect: (i32, i32, i32, i32)) -> bool
     })
 }
 
-/// Допустимо ли поставить здание t в (x, y) с точки зрения свободной зоны вокруг складов.
 fn placement_ok(sim: &Simulator, rules: Rules, t: BuildingType, x: i32, y: i32) -> bool {
     !rules.clearance || clear_of_stockpiles(sim, t, x, y)
 }
 
-/// Допустимо ли поставить стену (sx, sy)-(ex, ey): она тоже не стоит вплотную к складу.
 fn wall_ok(sim: &Simulator, rules: Rules, sx: i32, sy: i32, ex: i32, ey: i32) -> bool {
     !rules.clearance
         || rect_clear_of_stockpiles(
@@ -652,9 +583,6 @@ fn wall_ok(sim: &Simulator, rules: Rules, sx: i32, sy: i32, ex: i32, ey: i32) ->
         )
 }
 
-/// Кластер — группы, соприкасающиеся зданиями. Объединение нескольких исходных групп допустимо,
-/// только если в кластере не больше max_cluster зданий. Одиночную группу лимит не ограничивает.
-/// touched — группы, чьё положение изменилось (остальные кластеры не менялись).
 fn clusters_ok(groups: &[Group], touched: &[usize], rules: Rules) -> bool {
     if rules.max_cluster == 0 {
         return true;
@@ -690,8 +618,6 @@ fn clusters_ok(groups: &[Group], touched: &[usize], rules: Rules) -> bool {
     true
 }
 
-/// Чистое золото/мин по всем мастерским (как в GUI: выручка минус закупка ресурсов).
-/// Железные шахты из population-economy здесь не учитываются.
 fn evaluate(sim: &mut Simulator, settings: SimulationSettings) -> f64 {
     sim.calculate_worker_distances();
 
@@ -729,7 +655,7 @@ fn evaluate(sim: &mut Simulator, settings: SimulationSettings) -> f64 {
                         * f64::from(settings.game_speed_ticks_per_second)
                         * 60.0;
                 }
-                break; // как в GUI: первая подходящая оружейка
+                break;
             }
         }
     }
@@ -778,7 +704,6 @@ enum Change {
         y: i32,
     },
     Placed(PlanStep),
-    /// Новый состав группы с номером index (после переноса/поворота/обмена).
     Group {
         index: usize,
         members: Vec<(BuildingType, i32, i32)>,
@@ -808,9 +733,7 @@ fn mutate(
     sim.set_defer_path_calculation(true);
     let mut changes = Vec::new();
     let roll = rng.random_range(0..100);
-    // При max == 0 долю стен отдаём перемещениям, чтобы не гонять пустые итерации.
     let done = if roll < 45 || (budget.max == 0 && roll < 80) {
-        // Часть перемещений достаётся целым многозвенным группам.
         if groups.iter().any(|g| g.members.len() > 1) && rng.random_bool(0.4) {
             move_group(&mut sim, rng, progress, groups, rules, &mut changes)
         } else {
@@ -851,7 +774,6 @@ fn pick_position(
     )
 }
 
-/// Левый нижний угол прямоугольника w x h рядом с around (без расширения карты).
 fn pick_position_rect(
     sim: &Simulator,
     rng: &mut impl Rng,
@@ -900,7 +822,6 @@ fn relocate(
     rules: Rules,
     changes: &mut Vec<Change>,
 ) -> Option<()> {
-    // По одному двигаем только одиночные группы; многозвенные переносит move_group.
     let list = free_movable(sim, groups);
     let &(id, t, ox, oy) = list.choose(rng)?;
     let gi = group_index(groups, ox, oy)?;
@@ -915,7 +836,6 @@ fn relocate(
         if (x, y) == (ox, oy) {
             continue;
         }
-        // Недопустимые места (зазор у склада, лимит кластера) отбрасываем до постановки.
         if !placement_ok(sim, rules, t, x, y) {
             continue;
         }
@@ -940,7 +860,6 @@ fn relocate(
     None
 }
 
-/// Перенос и поворот (0/90/180/270°) целой исходной группы: форма и взаимное расположение сохраняются.
 fn move_group(
     sim: &mut Simulator,
     rng: &mut impl Rng,
@@ -954,7 +873,6 @@ fn move_group(
         .collect();
     let gi = *multi.choose(rng)?;
     let members = &groups[gi].members;
-    // Ферма не вращается: у неё фиксированные вход и раскладка поля.
     let rot = if members.iter().any(|m| m.0 == BuildingType::WheatFarm) {
         0
     } else {
@@ -1036,17 +954,12 @@ fn move_group(
     None
 }
 
-/// Прямоугольник w x h свободен и целиком внутри карты.
 fn area_free(sim: &Simulator, x: i32, y: i32, w: i32, h: i32) -> bool {
     let bounds = sim.map_bounds();
     (x..x + w)
         .all(|cx| (y..y + h).all(|cy| bounds.contains(cx, cy) && !sim.is_cell_occupied(cx, cy)))
 }
 
-/// Одна стена вплотную к ряду мастерских (все стоят впритык друг к другу) -> мастерские ставятся ->
-/// стена убирается (или остаётся). Все мастерские ряда получают повёрнутый вход от одной стены.
-/// Стороны соответствуют workshop_wall_rotation_steps: top->0, right->1, bottom->2, left->3.
-/// Создание стены = 1 попытка, независимо от длины и числа мастерских.
 #[allow(clippy::too_many_arguments)]
 fn wall_row(
     sim: &mut Simulator,
@@ -1058,12 +971,10 @@ fn wall_row(
     budget: WallBudget,
     changes: &mut Vec<Change>,
 ) -> Option<()> {
-    // В ряд попадают только одиночные группы: здания многозвенных групп разбирать нельзя.
     let workshops: Vec<_> = free_movable(sim, groups)
         .into_iter()
         .filter(|m| is_workshop(m.1))
         .collect();
-    // Многозвенную группу с мастерской разворачиваем стеной целиком (одна попытка стены на группу).
     let has_group = groups
         .iter()
         .any(|g| g.members.len() > 1 && g.members.iter().any(|m| is_workshop(m.0)));
@@ -1073,18 +984,15 @@ fn wall_row(
     if workshops.is_empty() {
         return None;
     }
-    // Ряд вплотную стоящих одиночных групп — кластер, его размер ограничен max_cluster.
     let row_cap = if rules.max_cluster == 0 {
         MAX_ROW
     } else {
         MAX_ROW.min(rules.max_cluster)
     };
 
-    // Какие мастерские разворачиваем одной стеной.
     let mut chosen: Vec<(u32, BuildingType, i32, i32)> = Vec::new();
     let wall_groups: Vec<u32> = removed_groups(plan.iter()).into_iter().collect();
     if !wall_groups.is_empty() && rng.random_bool(0.5) {
-        // Переукладываем существующий ряд целиком и пробуем нарастить его.
         let g = *wall_groups.choose(rng)?;
         for w in &workshops {
             let in_group = plan
@@ -1105,7 +1013,6 @@ fn wall_row(
             }
         }
     } else {
-        // Новый ряд: размер смещён в сторону больших рядов.
         let cap = workshops.len().min(row_cap);
         let k = rng.random_range(1..=cap).max(rng.random_range(1..=cap));
         let mut pool = workshops.clone();
@@ -1116,14 +1023,11 @@ fn wall_row(
         return None;
     }
     chosen.shuffle(rng);
-    // Номера исходных групп выбранных мастерских (по старым координатам, до удаления).
     let gidx = chosen
         .iter()
         .map(|c| group_index(groups, c.2, c.3))
         .collect::<Option<Vec<usize>>>()?;
 
-    // Бюджет попыток: оставленные стены + группы со снятой стеной, которые останутся
-    // после переукладки выбранных мастерских, + одна новая.
     let chosen_pos: HashSet<(i32, i32)> = chosen.iter().map(|c| (c.2, c.3)).collect();
     let kept_extra = sim.walls().len().saturating_sub(budget.base);
     let remaining = removed_groups(plan.iter().filter(|s| !chosen_pos.contains(&(s.x, s.y)))).len();
@@ -1149,7 +1053,6 @@ fn wall_row(
     for _ in 0..30 {
         let (x, y) = pick_position(sim, rng, first.1, around, radius)?;
         let rot = rng.random_range(0..4usize);
-        // Ряд лежит вдоль стены: top/bottom — горизонтально, right/left — вертикально.
         let (w, h) = if rot % 2 == 0 { (N * k, N) } else { (N, N * k) };
         let (sx, sy, ex, ey) = match rot {
             0 => (x, y + N, x + w - 1, y + N),
@@ -1183,7 +1086,6 @@ fn wall_row(
         if !wall_free || !slots.iter().all(|&(px, py)| area_free(sim, px, py, N, N)) {
             continue;
         }
-        // Зазор у складов и лимит кластера проверяем до постройки: недопустимые ряды не генерируем.
         if !chosen
             .iter()
             .zip(&slots)
@@ -1210,10 +1112,8 @@ fn wall_row(
         {
             continue;
         }
-        // Часть стен оставляем: снимать её необязательно.
         let kept = rng.random_bool(0.2);
         if !kept {
-            // клетки были свободны, поэтому последняя стена в этой клетке — наша
             trial.remove_whole_wall_at(sx, sy);
         }
         *sim = trial;
@@ -1242,7 +1142,6 @@ fn wall_row(
     None
 }
 
-/// Поворот группы на rot * 90°: форма и взаимное расположение зданий сохраняются.
 fn rotate_members(
     members: &[(BuildingType, i32, i32)],
     rot: usize,
@@ -1262,9 +1161,6 @@ fn rotate_members(
         .collect()
 }
 
-/// wall_row для многозвенной группы: группа переносится и вращается целиком, одна стена ставится
-/// вплотную к стороне её габарита и разворачивает входы мастерских, стоящих на этой стороне.
-/// Стороны те же, что в wall_row: 0 — сверху, 1 — справа, 2 — снизу, 3 — слева.
 #[allow(clippy::too_many_arguments)]
 fn wall_group(
     sim: &mut Simulator,
@@ -1276,7 +1172,6 @@ fn wall_group(
     budget: WallBudget,
     changes: &mut Vec<Change>,
 ) -> Option<()> {
-    // Берём группу, в которой есть мастерская: иначе стена ничего не развернёт.
     let candidates: Vec<usize> = (0..groups.len())
         .filter(|&i| {
             groups[i].members.len() > 1 && groups[i].members.iter().any(|m| is_workshop(m.0))
@@ -1285,7 +1180,6 @@ fn wall_group(
     let gi = *candidates.choose(rng)?;
     let members = &groups[gi].members;
 
-    // Бюджет попыток: как в wall_row (группа переукладывается целиком + одна новая стена).
     let member_pos: HashSet<(i32, i32)> = members.iter().map(|m| (m.1, m.2)).collect();
     let kept_extra = sim.walls().len().saturating_sub(budget.base);
     let remaining = removed_groups(plan.iter().filter(|s| !member_pos.contains(&(s.x, s.y)))).len();
@@ -1298,7 +1192,6 @@ fn wall_group(
         .max()
         .map_or(1, |g| g + 1);
 
-    // Ферма не вращается: у неё фиксированные вход и раскладка поля.
     let rot = if members.iter().any(|m| m.0 == BuildingType::WheatFarm) {
         0
     } else {
@@ -1332,7 +1225,6 @@ fn wall_group(
     for _ in 0..30 {
         let (bx, by) = pick_position_rect(sim, rng, w, h, around, radius)?;
         let side = rng.random_range(0..4usize);
-        // Стена вплотную к стороне габарита группы (до MARGIN хватает: карта не расширяется).
         let (sx, sy, ex, ey) = match side {
             0 => (bx, by + h, bx + w - 1, by + h),
             1 => (bx + w, by, bx + w, by + h - 1),
@@ -1370,10 +1262,8 @@ fn wall_group(
         {
             continue;
         }
-        // Часть стен оставляем: снимать её необязательно.
         let kept = rng.random_bool(0.2);
         if !kept {
-            // клетки были свободны, поэтому последняя стена в этой клетке — наша
             trial.remove_whole_wall_at(sx, sy);
         }
         *sim = trial;
@@ -1402,15 +1292,12 @@ fn wall_group(
     None
 }
 
-/// Обмен местами двух разных зданий 4x4 (мастерские / оружейка).
 fn swap(
     sim: &mut Simulator,
     rng: &mut impl Rng,
     groups: &[Group],
     changes: &mut Vec<Change>,
 ) -> Option<()> {
-    // Меняем местами только одиночные группы. Геометрия (а значит зазор у складов и кластеры)
-    // не меняется: оба здания 4x4 просто обмениваются клетками.
     let list: Vec<_> = free_movable(sim, groups)
         .into_iter()
         .filter(|m| m.1 == BuildingType::Armoury || is_workshop(m.1))
@@ -1463,7 +1350,6 @@ fn run_worker(id: usize, start: Simulator, sh: Arc<Shared>) {
     };
     let rules = Rules {
         clearance: sh.cfg.stockpile_clearance,
-        // Без режима групп лимит кластера не нужен: каждое здание — своя группа.
         max_cluster: if sh.cfg.keep_groups {
             sh.cfg.max_cluster_size
         } else {
@@ -1484,10 +1370,8 @@ fn run_worker(id: usize, start: Simulator, sh: Arc<Shared>) {
             wall: None,
         })
         .collect();
-    // Исходные группы считаем до перемешивания: дальше они только двигаются целиком.
     let mut groups = initial_groups(&cur, sh.cfg.keep_groups);
 
-    // Потоки кроме первого стартуют из «перемешанной» расстановки — для разнообразия.
     if id > 0 {
         for _ in 0..plan.len() * 3 {
             if sh.cancel.load(Ordering::Relaxed) {
@@ -1659,7 +1543,6 @@ fn coordinator(
                 if save_to_disk && let Err(error) = save_archive(&dir, &a.entries) {
                     send(OptimizerEvent::Log(format!("ошибка сохранения: {error}")));
                 }
-                // Варианты уходят в GUI прямо из памяти.
                 send(OptimizerEvent::Solutions(
                     a.entries.iter().map(|e| e.result.clone()).collect(),
                 ));

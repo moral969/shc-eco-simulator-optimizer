@@ -1,11 +1,7 @@
-//! Журнал последовательности строительства: по нему таймлайн под картой
-//! заново проигрывает расстановку шаг за шагом.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{BuildingType, StockpileResource};
 
-/// Один шаг построения. Координаты те же, что у place_building / place_wall / remove_at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum BuildStep {
@@ -20,7 +16,6 @@ pub enum BuildStep {
         end_x: i32,
         end_y: i32,
     },
-    /// Удаление того, что стоит в клетке (здание, клетка стены или, при whole_wall, вся стена).
     Remove {
         x: i32,
         y: i32,

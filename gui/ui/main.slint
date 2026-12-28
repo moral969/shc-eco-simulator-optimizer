@@ -462,7 +462,6 @@ component NumberSetting inherits Rectangle {
     }
 }
 
-// Подпись с подсказкой: при наведении отдаёт текст hint наружу (пустую строку при уходе).
 component HintLabel inherits Rectangle {
     in property <string> title;
     in property <string> hint;
@@ -509,7 +508,6 @@ component ToolButton inherits Rectangle {
         padding: 8px;
         spacing: 8px;
 
-        // if вместо visible: скрытые элементы не занимают место в layout.
         if !root.use-icon: Rectangle {
             width: 52px;
             height: 28px;
@@ -560,8 +558,6 @@ component ToolButton inherits Rectangle {
     }
 }
 
-// Вкладка в стиле браузера: активная сливается с панелью под ней (без нижней границы).
-// Высота: активная 45px (перекрывает верхнюю границу панели), неактивная 40px. Положение по y задаёт родитель.
 component BottomTab inherits Rectangle {
     in property <string> title;
     in property <bool> active: false;
@@ -573,7 +569,6 @@ component BottomTab inherits Rectangle {
     private property <color> tab-bg: root.active ? #ffffff : #e9edf3;
     private property <length> line-height: root.active ? root.height - 12px - 1px : root.height - 12px;
 
-    // Верхняя часть со скруглением.
     Rectangle {
         x: 0px;
         y: 0px;
@@ -585,7 +580,6 @@ component BottomTab inherits Rectangle {
         background: root.tab-bg;
     }
 
-    // Прямоугольное тело: скрывает нижние скругления верхней части.
     Rectangle {
         x: 0px;
         y: 12px;
@@ -594,7 +588,6 @@ component BottomTab inherits Rectangle {
         background: root.tab-bg;
     }
 
-    // Боковые границы тела.
     Rectangle {
         x: 0px;
         y: 12px;
@@ -629,7 +622,6 @@ component BottomTab inherits Rectangle {
     }
 }
 
-// Компактная кнопка режима (выбор режима такой же, как в панели зданий).
 component ToolChip inherits Rectangle {
     in property <string> title;
     in property <string> tool-id;
@@ -664,7 +656,6 @@ component ToolChip inherits Rectangle {
     }
 }
 
-// Карточка варианта оптимизатора: по нажатию вариант открывается на карте.
 component CandidateCard inherits Rectangle {
     in property <string> title;
     in property <string> detail;
@@ -717,8 +708,6 @@ export component MainWindow inherits Window {
     preferred-width: 1360px;
     preferred-height: 900px;
     min-width: 1100px;
-    // Фиксированные блоки (toolbar 42 + разделитель 6 + Simulation 340 + Optimizer 224 + отступы) ~688px,
-    // плюс минимум 120px под карту.
     min-height: 814px;
     title: "SHC Eco Simulator - " + root.current-project-name;
 
@@ -873,24 +862,14 @@ export component MainWindow inherits Window {
     private property <length> simulation-block-height: 340px;
     private property <length> optimizer-block-height: 224px;
     private property <length> timeline-block-height: 60px;
-    // --- Нижние вкладки под таймлайном ---
     in-out property <string> bottom-active-tab: "simulation";
     private property <length> bottom-tab-content-height: 340px;
     private property <length> workspace-top: 12px;
 
-    // Высота карты, которую задаёт пользователь (тянется за разделитель).
-    // Отклонение высоты карты от автоматической (тянется за разделитель).
     private property <length> map-height-delta: 0px;
-    // Высота карты, при которой содержимое центральной панели ровно помещается в окно:
-    // toolbar 42 + разделитель 6 + timeline + вкладки 36 + блок вкладки + отступы/spacing 64.
     private property <length> map-auto-height: root.height - root.workspace-top - root.outer-padding - 42px - 6px - root.timeline-block-height - 36px - root.bottom-tab-content-height - 64px;
-    // Всё, что занимает место кроме карты: отступы окна и панели, toolbar, разделитель, блоки, spacing.
-    // Высота всего содержимого центральной панели: карта + toolbar + разделитель + блоки
-    // + отступы панели (20px) и spacing (4 x 8px). Если больше окна — появляется прокрутка.
     private property <length> map-content-height: root.map-effective-height + 42px + 6px + root.timeline-block-height + root.bottom-tab-content-height + 96px;
-    // Карту можно растягивать вниз сколько угодно, лишнее уходит в прокрутку.
     private property <length> map-max-height: 4000px;
-    // Фактическая высота карты: не меньше 120px и не больше, чем влезает в окно.
     private property <length> map-effective-height: max(120px, root.map-auto-height + root.map-height-delta);
 
     init => {
@@ -1217,7 +1196,6 @@ export component MainWindow inherits Window {
             alignment: start;
 
 
-            // --- Toolbar (фиксированная высота) ---
             Rectangle {
                 min-height: 42px;
                 max-height: 42px;
@@ -1303,14 +1281,12 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Карта: высота задаётся пользователем через разделитель ---
             HorizontalBox {
                 min-height: root.map-effective-height;
                 max-height: root.map-effective-height;
                 padding: 0px;
 
                 Rectangle {
-                    // Карта занимает всю ширину панели и меняется вместе с окном.
                     horizontal-stretch: 1;
                     border-width: 1px;
                     border-color: #dde3ea;
@@ -1517,7 +1493,6 @@ export component MainWindow inherits Window {
                                         false,
                                     );
                                 } else if root.selected-building == "" {
-                                    // Инструмент не выбран: тащим постройку под курсором.
                                     self.building-drag-active = true;
                                     root.drag-begin(
                                         root.map-min-x + (self.mouse-x - map-scroll.viewport-x) / root.cell-px,
@@ -1625,7 +1600,6 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // --- Быстрые показатели ---
                     HorizontalLayout {
                         x: 8px;
                         y: 8px;
@@ -1642,7 +1616,6 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // --- Прозрачная кнопка Customize справа ---
                     Rectangle {
                         x: parent.width - 84px;
                         y: 8px;
@@ -1674,7 +1647,6 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // --- Список показателей: галочки + порядок ---
                     if root.quick-stats-editor-open: Rectangle {
                         width: 236px;
                         height: min(parent.height - 66px, 36px + root.quick-stat-options.length * 24px);
@@ -1748,7 +1720,6 @@ export component MainWindow inherits Window {
                                         overflow: elide;
                                     }
 
-                                    // Порядок: только у включённых показателей
                                     if option.enabled: Rectangle {
                                         x: parent.width - 52px;
                                         y: 0px;
@@ -1800,7 +1771,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Разделитель: зажмите и тяните вверх/вниз, чтобы менять высоту карты ---
             Rectangle {
                 min-height: 6px;
                 max-height: 6px;
@@ -1820,7 +1790,6 @@ export component MainWindow inherits Window {
 
                     moved => {
                         if self.pressed {
-                            // Разделитель двигается вместе с картой, поэтому дельта считается инкрементально.
                             root.map-height-delta = max(
                                 120px - root.map-auto-height,
                                 root.map-height-delta + (self.mouse-y - self.press-y),
@@ -1830,7 +1799,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Timeline: порядок строительства (активен, если в проекте есть последовательность) ---
             Rectangle {
                 min-height: root.timeline-block-height;
                 max-height: root.timeline-block-height;
@@ -1900,8 +1868,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Tabs: Simulation / Optimization (в стиле браузерных вкладок) ---
-            // z: 1 — вкладка рисуется поверх верхней границы панели и «сливается» с ней.
             Rectangle {
                 min-height: 36px;
                 max-height: 36px;
@@ -1909,7 +1875,6 @@ export component MainWindow inherits Window {
                 z: 1;
 
                 BottomTab {
-                    // x: 12px — отступ от скруглённого угла панели.
                     x: 12px;
                     y: root.bottom-active-tab == "simulation" ? 0px : 4px;
                     title: "Simulation";
@@ -1926,7 +1891,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Simulation (фиксированная высота) ---
             if root.bottom-active-tab == "simulation": Rectangle {
                 min-height: root.bottom-tab-content-height;
                 max-height: root.bottom-tab-content-height;
@@ -2128,7 +2092,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // --- Optimizer (фиксированная высота) ---
             if root.bottom-active-tab == "optimization": Rectangle {
                 min-height: root.bottom-tab-content-height;
                 max-height: root.bottom-tab-content-height;
@@ -2138,9 +2101,6 @@ export component MainWindow inherits Window {
                 background: #ffffff;
                 clip: true;
 
-                // Клик по свободному месту вкладки закрывает просмотр варианта (как Cancel).
-                // Кнопки, поля и карточки лежат выше и перехватывают клик сами;
-                // если вариант не выбран — ничего не происходит.
                 TouchArea {
                     width: 100%;
                     height: 100%;
@@ -2198,7 +2158,6 @@ export component MainWindow inherits Window {
                             edited(t) => { root.set-optimizer-max-walls(t); }
                         }
 
-                        // Распорка: прижимает поля влево, чтобы они не растягивались
                         Rectangle { horizontal-stretch: 1; background: transparent; }
                     }
 
@@ -2242,7 +2201,6 @@ export component MainWindow inherits Window {
                         Rectangle { horizontal-stretch: 1; background: transparent; }
                     }
 
-                    // Anchor стоит отдельной строкой над Optimize Layout.
                     HorizontalBox {
                         spacing: 6px;
                         padding: 0px;
@@ -2264,7 +2222,6 @@ export component MainWindow inherits Window {
                         Rectangle { horizontal-stretch: 1; background: transparent; }
                     }
 
-                    // Optimize Layout и Stop на одном уровне.
                     HorizontalBox {
                         spacing: 6px;
                         padding: 0px;
@@ -2287,7 +2244,6 @@ export component MainWindow inherits Window {
                         Rectangle { horizontal-stretch: 1; background: transparent; }
                     }
 
-                    // Группа в рамке: Apply / Cancel вместе с вариантами.
                     Rectangle {
                         min-height: 92px;
                         max-height: 92px;

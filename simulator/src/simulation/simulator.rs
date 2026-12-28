@@ -39,9 +39,7 @@ pub struct Simulator {
     defer_path_calculation: bool,
     next_wheat_layout: u8,
     bread_capacities: RefCell<Option<(i32, super::bread::BreadCapacities)>>,
-    /// Последовательность действий, которыми построена текущая расстановка.
     build_log: Vec<BuildStep>,
-    /// false — журнал не пишется (оптимизатор или загруженный проект без последовательности).
     record_build_log: bool,
 }
 
@@ -230,8 +228,6 @@ impl Simulator {
             map.place_wall_cells(wall.cells())?;
         }
 
-        // Для непустой раскладки без известной последовательности журнал вести нельзя:
-        // он не был бы полным. Его включит set_build_log или remove_all.
         let empty_layout = buildings.is_empty() && walls.is_empty();
         let mut simulator = Self {
             map,
@@ -559,7 +555,6 @@ impl Simulator {
 
         self.bread_capacities.get_mut().take();
 
-        // Пустая карта: журнал снова полный, запись возобновляется.
         self.build_log.clear();
         self.record_build_log = true;
 
@@ -764,18 +759,15 @@ impl Simulator {
         self.buildings.iter().any(|b| b.anchored)
     }
 
-    /// Последовательность действий, которыми построена текущая расстановка.
     pub fn build_log(&self) -> &[BuildStep] {
         &self.build_log
     }
 
-    /// Подменяет журнал (загрузка проекта) и включает запись дальше.
     pub fn set_build_log(&mut self, steps: Vec<BuildStep>) {
         self.build_log = steps;
         self.record_build_log = true;
     }
 
-    /// Выключает и очищает журнал (оптимизатор клонирует симулятор тысячи раз).
     pub fn disable_build_log(&mut self) {
         self.build_log.clear();
         self.record_build_log = false;
@@ -787,7 +779,6 @@ impl Simulator {
         }
     }
 
-    /// Применяет один шаг журнала; ошибки игнорируются (шаг мог устареть).
     pub fn apply_build_step(&mut self, step: &BuildStep) {
         match step {
             BuildStep::Building {
@@ -824,8 +815,6 @@ impl Simulator {
         }
     }
 
-    /// Строит расстановку заново из первых `steps` шагов журнала (на тех же границах карты).
-    /// Расстояния не считаются, это только для показа на карте.
     pub fn replay_build_log(&self, steps: usize) -> Option<Simulator> {
         let mut replay = Simulator::with_bounds(self.map_bounds()).ok()?;
         replay.record_build_log = false;

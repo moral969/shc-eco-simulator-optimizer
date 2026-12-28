@@ -33,7 +33,6 @@ pub fn build_occupied_cells(simulator: &Simulator) -> Vec<OccupiedCellVisual> {
             } else {
                 building_color(building.building_type)
             };
-            // Если здание заякорено — красим его в магентовый.
             let color = if building.anchored {
                 slint::Color::from_argb_u8(230, 217, 70, 239)
             } else {
@@ -73,7 +72,6 @@ pub fn build_preview_cells(cells: &[(i32, i32)]) -> Vec<OccupiedCellVisual> {
 }
 
 pub fn build_drag_cells(preview: &DragPreview) -> Vec<OccupiedCellVisual> {
-    // Красный — место занято, иначе цвет типа постройки с прозрачностью.
     let color = if preview.blocked {
         slint::Color::from_argb_u8(190, 220, 40, 40)
     } else {

@@ -1,7 +1,3 @@
-//! Быстрые показатели над картой: каталог, выбор и порядок.
-//! Значения считает app.rs из уже готовых отчётов, ядро не затрагивается.
-
-/// Сколько показателей влезает в полосу над картой.
 pub const MAX_QUICK_STATS: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,7 +102,6 @@ impl QuickStatId {
     }
 }
 
-/// Какие показатели включены и в каком порядке они стоят в полосе.
 #[derive(Debug, Clone)]
 pub struct QuickStatSelection {
     enabled: Vec<QuickStatId>,
@@ -129,7 +124,6 @@ impl QuickStatSelection {
         &self.enabled
     }
 
-    /// Все показатели для списка Customize: сначала включённые (в порядке показа), потом остальные.
     pub fn ordered_all(&self) -> Vec<(QuickStatId, bool)> {
         let mut result: Vec<_> = self.enabled.iter().map(|stat| (*stat, true)).collect();
         result.extend(
@@ -156,7 +150,6 @@ impl QuickStatSelection {
         self.enabled = enabled;
     }
 
-    /// Включает/выключает показатель. false — полоса заполнена, включить нельзя.
     pub fn toggle(&mut self, id: &str) -> bool {
         let Some(stat) = QuickStatId::from_id(id) else {
             return false;
@@ -172,7 +165,6 @@ impl QuickStatSelection {
         true
     }
 
-    /// Сдвигает включённый показатель на delta позиций (-1 влево, +1 вправо).
     pub fn move_by(&mut self, id: &str, delta: i32) {
         let Some(stat) = QuickStatId::from_id(id) else {
             return;

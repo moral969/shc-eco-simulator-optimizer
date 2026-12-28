@@ -56,7 +56,6 @@ impl ProjectSession {
         self.write_project(&path, project)?;
         Ok(Some(path))
     }
-    /// Быстрые показатели над картой хранятся в пользовательских настройках, не в проекте.
     pub fn load_quick_stats(&self) -> Option<Vec<String>> {
         fs::read_to_string(self.app_data_dir.join("quick_stats.json"))
             .ok()

@@ -47,7 +47,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .global::<I18n>()
         .on_translate(|key, _revision| i18n::tr_owned(key.as_str()).into());
 
-    // Сохранённый набор быстрых показателей (если есть).
     {
         let session = project_session
             .lock()
@@ -300,7 +299,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let settings = state.simulation_settings();
             let mut result = backend_for_auto_recalculate
                 .send(BackendCommand::SetAutoRecalculate { enabled, settings });
-            // При включении сразу пересчитываем текущую раскладку.
             if enabled && result.is_ok() {
                 result = backend_for_auto_recalculate
                     .send(BackendCommand::RunCycleSimulation { settings });
@@ -815,7 +813,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // ---------------- Быстрые показатели над картой ----------------
     let weak_window = window.as_weak();
     let state_for_quick_toggle = Arc::clone(&state);
     let session_for_quick_toggle = Arc::clone(&project_session);
@@ -850,7 +847,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // ---------------- Optimizer ----------------
     let optimizer_slot: Rc<RefCell<Option<OptimizerHandle>>> = Rc::new(RefCell::new(None));
     let optimizer_log: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
-    // Топ вариантов (до 3) живёт только в памяти: файлы не пишутся, после Apply список очищается.
     let optimizer_candidates: Rc<RefCell<Vec<OptimizationResult>>> =
         Rc::new(RefCell::new(Vec::new()));
 
@@ -906,7 +902,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let mut guard = state
                     .lock()
                     .expect("editor state lock should not be poisoned");
-                // Открытый просмотр варианта закрываем: оптимизатор работает с текущей картой.
                 if guard.candidate_open() {
                     guard.set_candidate(None);
                     refresh_geometry_view(&window, &guard, "Optimizer started");
@@ -948,7 +943,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // Просмотр варианта: карта и таймлайн показывают его, текущая расстановка не трогается.
     {
         let weak_window = window.as_weak();
         let state = Arc::clone(&state);
@@ -1028,7 +1022,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             };
             apply_optimizer_candidate(&window, &state, &backend, candidate.project);
-            // Применённый вариант больше не нужен: список очищается, файлов нет.
             candidates.borrow_mut().clear();
             window.set_optimizer_selected_candidate(-1);
             refresh_optimizer_candidates(&window, &[]);
@@ -1451,7 +1444,6 @@ fn refresh_timeline_view(window: &MainWindow, state: &EditorState) {
 }
 
 fn refresh_preview(window: &MainWindow, state: &EditorState) {
-    // При перетаскивании рисуем саму постройку и её границы, иначе обычный предпросмотр.
     let drag = state.drag_preview();
     let preview_cells = match &drag {
         Some(preview) => visuals::build_drag_cells(preview),
@@ -1560,7 +1552,6 @@ fn refresh_simulation_view(window: &MainWindow, state: &EditorState) {
 
     refresh_tooltip_view(window, state);
     refresh_population_economy_view(window, state);
-    // Показатели обновляются после каждого пересчёта симуляции.
     refresh_quick_stats(window, state);
 }
 
@@ -1572,7 +1563,6 @@ fn persist_quick_stats(state: &EditorState, session: &Arc<Mutex<ProjectSession>>
 }
 
 fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
-    // Пока результаты устарели, показываем прочерки.
     let report =
         (!state.simulation_results_stale()).then(|| build_population_economy_report(state));
 
@@ -1608,7 +1598,6 @@ fn refresh_quick_stats(window: &MainWindow, state: &EditorState) {
     window.set_quick_stat_options(ModelRc::new(VecModel::from(options)));
 }
 
-/// Значение показателя и признак «хорошо» (зелёный/красный).
 fn quick_stat_value(
     state: &EditorState,
     report: &simulator::PopulationEconomyReport,

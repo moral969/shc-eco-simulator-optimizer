@@ -41,14 +41,12 @@ pub enum BackendCommand {
         x: i32,
         y: i32,
     },
-    /// Перенос постройки: (x, y) — любая её клетка, (new_x, new_y) — новый левый нижний угол.
     MoveBuilding {
         x: i32,
         y: i32,
         new_x: i32,
         new_y: i32,
     },
-    /// Автопересчёт цикла после каждого изменения геометрии.
     SetAutoRecalculate {
         enabled: bool,
         settings: SimulationSettings,
@@ -121,7 +119,6 @@ fn run_backend(
     simulator.set_defer_path_calculation(true);
     let mut history = MapHistory::default();
     let mut paths_stale = true;
-    // Some — автопересчёт включён; внутри актуальные настройки цикла.
     let mut auto_settings: Option<SimulationSettings> = None;
 
     for command in receiver {
@@ -161,7 +158,6 @@ fn run_backend(
                             )
                         }
                         Err(error) => {
-                            // Частично применённый перенос откатываем целиком.
                             simulator = previous;
                             format!("Move failed: {}", error)
                         }
@@ -441,7 +437,6 @@ fn run_backend(
             paths_stale = true;
         }
 
-        // Автопересчёт: после любого изменения построек сразу считаем циклы.
         if geometry_changed && let Some(settings) = auto_settings {
             simulator.calculate_worker_distances();
             paths_stale = false;
@@ -460,9 +455,6 @@ fn run_backend(
     }
 }
 
-/// Переносит постройку через публичное API ядра: удаляет и ставит заново,
-/// затем возвращает назначенные ресурсы складов и якоря.
-/// Goods Yard переносится целиком (стеки получают новые id).
 fn move_building(
     simulator: &mut Simulator,
     x: i32,
@@ -483,7 +475,6 @@ fn move_building(
         })
         .ok_or("No building at this cell")?;
 
-    // Всё, что нужно восстановить после переноса: (x, y, ресурс, якорь).
     let moved: Vec<(i32, i32, Option<StockpileResource>, bool)> = simulator
         .buildings()
         .iter()

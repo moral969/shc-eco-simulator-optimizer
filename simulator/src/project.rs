@@ -24,7 +24,6 @@ pub struct ProjectFile {
     pub simulation: SimulationSettings,
     #[serde(default)]
     pub population_economy: PopulationEconomySettings,
-    /// Порядок строительства (для таймлайна). В старых файлах отсутствует.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub build_sequence: Vec<BuildStep>,
 }
